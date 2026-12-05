@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ProgressBar } from '../../motion/Interactive';
 import { Flag, CheckCircle2, Clock, Trophy } from 'lucide-react';
 import { useApi } from '../../hooks/useApi';
 import { useLang } from '../../context/LangContext';
@@ -28,9 +29,7 @@ function ChallengeCard({ ch, busy, onJoin, onCheckin }) {
         </div>
         <p className="mt-0.5 text-sm text-muted">{c.description}</p>
         <div className="mt-3 flex items-center gap-3">
-          <div className="h-2.5 max-w-xs flex-1 overflow-hidden rounded-full bg-[#E4E0DB]" role="progressbar" aria-valuenow={ch.progress} aria-valuemin={0} aria-valuemax={ch.target} aria-label={c.title}>
-            <div className="h-full rounded-full bg-forest transition-[width] duration-700" style={{ width: `${pct}%` }} />
-          </div>
+          <ProgressBar pct={pct} track="h-2.5 max-w-xs flex-1 bg-[#E4E0DB]" role="progressbar" aria-valuenow={ch.progress} aria-valuemin={0} aria-valuemax={ch.target} aria-label={c.title} />
           <span className="text-xs font-semibold" data-testid={`challenge-progress-${ch.slug}`}>{t('ch.progress', { p: ch.progress, t: ch.target })}</span>
         </div>
         <p className="mt-2 flex flex-wrap gap-x-3 text-xs text-muted">

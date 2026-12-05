@@ -1,12 +1,13 @@
 import { AlertTriangle, RotateCcw, Sprout } from 'lucide-react';
 import { Button } from './Button';
+import { Emi } from '../emi/Emi';
 import { useLang } from '../../context/LangContext';
 import { errorMessage } from '../../utils/format';
 
 export function Spinner({ label }) {
   return (
     <div className="flex items-center justify-center gap-3 py-16 text-muted" role="status" data-testid="loading-spinner">
-      <Sprout className="h-6 w-6 animate-sway text-sage" aria-hidden />
+      <Emi mood="thinking" size={52} testId="loading-emi" />
       <span className="text-sm font-medium">{label}</span>
     </div>
   );
@@ -29,8 +30,8 @@ export function PageSkeleton() {
 export function EmptyState({ icon: Icon = Sprout, title, body, action, testId = 'empty-state' }) {
   return (
     <div data-testid={testId} className="relative flex flex-col items-center overflow-hidden rounded-leaf border border-dashed border-sage/40 bg-white/70 px-6 py-12 text-center">
-      <div className="absolute -right-10 -top-10 h-36 w-36 rounded-full bg-mint/60 blur-2xl" aria-hidden />
-      <span className="relative mb-4 grid h-16 w-16 place-items-center rounded-[1.5rem_1.5rem_1.5rem_.5rem] bg-mint text-forest"><Icon className="h-7 w-7" aria-hidden /></span>
+      <div className="absolute -right-10 -top-10 h-36 w-36 animate-blob bg-mint/60 blur-2xl" aria-hidden />
+      <span className="relative mb-4 grid h-16 w-16 animate-floaty place-items-center rounded-[1.5rem_1.5rem_1.5rem_.5rem] bg-mint text-forest"><Icon className="h-7 w-7" aria-hidden /></span>
       <h3 className="relative text-lg font-bold">{title}</h3>
       {body && <p className="relative mt-1 max-w-sm text-sm text-muted">{body}</p>}
       {action && <div className="relative mt-5">{action}</div>}

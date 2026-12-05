@@ -23,12 +23,17 @@ async function sendMail({ to, subject, text, html }) {
   return { delivered: true };
 }
 
-function resetEmail({ name, link, minutes, lang }) {
+const HTML_ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => HTML_ESC[c]);
+
+function resetEmail({ name: rawName, link, minutes, lang }) {
   const en = lang === 'en';
+  const name = escapeHtml(rawName); // HTML part only
+  const plainName = String(rawName ?? ''); // text/plain part must not contain HTML entities
   const subject = en ? 'Reset your Emisify password' : 'Atur ulang password Emisify kamu';
   const text = en
-    ? `Hi ${name},\n\nWe received a request to reset your Emisify password. Open this link within ${minutes} minutes:\n${link}\n\nIf you did not request this, ignore this email.`
-    : `Halo ${name},\n\nKami menerima permintaan untuk mengatur ulang password Emisify kamu. Buka tautan ini dalam ${minutes} menit:\n${link}\n\nJika kamu tidak meminta ini, abaikan email ini.`;
+    ? `Hi ${plainName},\n\nWe received a request to reset your Emisify password. Open this link within ${minutes} minutes:\n${link}\n\nIf you did not request this, ignore this email.`
+    : `Halo ${plainName},\n\nKami menerima permintaan untuk mengatur ulang password Emisify kamu. Buka tautan ini dalam ${minutes} menit:\n${link}\n\nJika kamu tidak meminta ini, abaikan email ini.`;
   const html = `<div style="font-family:Arial,sans-serif;background:#FAF1E8;padding:32px"><div style="max-width:480px;margin:auto;background:#fff;border-radius:24px;padding:32px;color:#2E211B">
 <h2 style="margin:0 0 12px;color:#C94A2F">Emisify</h2><p>${en ? 'Hi' : 'Halo'} ${name},</p>
 <p>${en ? 'We received a request to reset your password. This link is valid for' : 'Kami menerima permintaan untuk mengatur ulang password kamu. Tautan berlaku selama'} ${minutes} ${en ? 'minutes' : 'menit'}.</p>

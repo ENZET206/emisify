@@ -24,12 +24,13 @@ function ModeBadge({ mode }) {
     : <span data-testid="ai-mode-badge" className="inline-flex items-center gap-1 rounded-full bg-[#F6E7C8] px-2.5 py-1 text-[11px] font-bold text-warning"><FlaskConical className="h-3 w-3" aria-hidden />{t('ai.demo')}</span>;
 }
 
-export function AiChat({ recommendationId, topic, compact }) {
+export function AiChat({ recommendationId, topic, compact, initialPrompt }) {
   const { t, lang } = useLang();
   const toast = useToast();
   const [messages, setMessages] = useState([]);
   const [status, setStatus] = useState(null);
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(initialPrompt ? String(initialPrompt).slice(0, 500) : '');
+  const inputRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(null);
   const [loaded, setLoaded] = useState(false);
@@ -42,6 +43,9 @@ export function AiChat({ recommendationId, topic, compact }) {
       .catch(() => {})
       .finally(() => setLoaded(true));
   }, [q]);
+
+  // Pertanyaan dari saran kontekstual: cukup diisi di kolom input; pengguna yang menekan kirim.
+  useEffect(() => { if (initialPrompt) inputRef.current?.focus({ preventScroll: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }); }, [messages]);
 
@@ -116,7 +120,7 @@ export function AiChat({ recommendationId, topic, compact }) {
       <form onSubmit={(e) => { e.preventDefault(); ask(input); }} className="flex items-end gap-2 border-t border-line/70 p-3 sm:p-4">
         <label htmlFor="ai-input" className="sr-only">{t('ai.placeholder')}</label>
         <div className="relative flex-1">
-          <textarea id="ai-input" rows={1} maxLength={500} value={input} onChange={(e) => setInput(e.target.value)} data-testid="ai-input"
+          <textarea id="ai-input" ref={inputRef} rows={1} maxLength={500} value={input} onChange={(e) => setInput(e.target.value)} data-testid="ai-input"
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(input); } }}
             placeholder={topic ? t('ai.placeholderRec', { topic }) : t('ai.placeholder')}
             className="max-h-32 min-h-[3rem] w-full resize-none rounded-2xl border border-forest/30 bg-white px-4 py-3 pr-14 text-[15px] focus:border-forest focus:outline-none focus:ring-4 focus:ring-forest/10" />

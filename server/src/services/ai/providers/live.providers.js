@@ -1,61 +1,418 @@
+
 const env = require('../../../config/env');
 
-// Reads an SSE response body and yields the `text` of each `delta` event.
+// ==========================================
+// SSE STREAM READER
+// ==========================================
+
 async function* readSse(body, pick) {
   const decoder = new TextDecoder();
   let buffer = '';
+  let dataLines = [];
+
+  const processLine = (line) => {
+    if (line === '') {
+      if (!dataLines.length) return null;
+
+      const data = dataLines.join('\n');
+      dataLines = [];
+
+      if (data === '[DONE]') {
+        return { done: true };
+      }
+
+      return { payload: JSON.parse(data) };
+    }
+
+    if (line.startsWith(':')) return null;
+
+    if (line.startsWith('data:')) {
+      let value = line.slice(5);
+
+      if (value.startsWith(' ')) {
+        value = value.slice(1);
+      }
+
+      dataLines.push(value);
+    }
+
+    return null;
+  };
+
+  const consume = function* (final = false) {
+    let newline;
+
+    while ((newline = buffer.indexOf('\n')) !== -1) {
+      let line = buffer.slice(0, newline);
+      buffer = buffer.slice(newline + 1);
+
+      if (line.endsWith('\r')) {
+        line = line.slice(0, -1);
+      }
+
+      const result = processLine(line);
+
+      if (result?.done) return;
+
+      if (result?.payload !== undefined) {
+        yield result.payload;
+      }
+    }
+
+    if (final && buffer.length) {
+      let line = buffer;
+      buffer = '';
+
+      if (line.endsWith('\r')) {
+        line = line.slice(0, -1);
+      }
+
+      const result = processLine(line);
+
+      if (result?.done) return;
+
+      if (result?.payload !== undefined) {
+        yield result.payload;
+      }
+    }
+
+    if (final && dataLines.length) {
+      const data = dataLines.join('\n');
+      dataLines = [];
+
+      if (data !== '[DONE]') {
+        yield JSON.parse(data);
+      }
+    }
+  };
+
   for await (const chunk of body) {
     buffer += decoder.decode(chunk, { stream: true });
-    let idx;
-    while ((idx = buffer.indexOf('\n\n')) >= 0) {
-      const raw = buffer.slice(0, idx);
-      buffer = buffer.slice(idx + 2);
-      const data = raw.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('');
-      if (!data || data === '[DONE]') continue;
-      const text = pick(JSON.parse(data));
+
+    for (const payload of consume()) {
+      const text = pick(payload);
+
       if (text) yield text;
     }
   }
+
+  buffer += decoder.decode();
+
+  for (const payload of consume(true)) {
+    const text = pick(payload);
+
+    if (text) yield text;
+  }
 }
 
-// Emergent bridge: small Python service that holds the Emergent Universal Key.
-const emergent = {
-  name: 'emergent',
-  isConfigured: () => Boolean(env.ai.bridgeUrl && env.ai.bridgeToken),
-  async *stream({ system, history, message }) {
-    const res = await fetch(env.ai.bridgeUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Bridge-Token': env.ai.bridgeToken },
-      body: JSON.stringify({ system, history, message, model: env.ai.model || 'claude-sonnet-5-5', provider: 'anthropic' }),
-      signal: AbortSignal.timeout(60000),
-    });
-    if (!res.ok || !res.body) throw new Error(`AI bridge error ${res.status}`);
-    yield* readSse(res.body, (d) => {
-      if (d.type === 'error') throw new Error(d.message || 'AI bridge stream error');
-      return d.type === 'delta' ? d.text : '';
-    });
-  },
-};
+// ==========================================
+// ERROR HANDLER
+// ==========================================
 
-// Any OpenAI-compatible Chat Completions endpoint (OpenAI, OpenRouter, Groq, etc.).
+function providerErrorMessage(raw, status, provider = 'AI') {
+  let message = '';
+
+  try {
+    const parsed = JSON.parse(raw);
+
+    message =
+      parsed?.error?.message ||
+      parsed?.message ||
+      '';
+  } catch {
+    message = raw;
+  }
+
+  message = String(
+    message || 'No error details returned'
+  )
+    .replace(/\s+/g, ' ')
+    .slice(0, 400);
+
+  return `${provider} API error ${status}: ${message}`;
+}
+
+// ==========================================
+// OPENAI COMPATIBLE PROVIDER
+// Supports OpenAI, OpenRouter, Groq, etc.
+// ==========================================
+
 const openai = {
   name: 'openai',
-  isConfigured: () => Boolean(env.ai.apiKey && env.ai.model),
-  async *stream({ system, history, message }) {
-    const res = await fetch(`${env.ai.baseUrl.replace(/\/$/, '')}/chat/completions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.ai.apiKey}` },
-      body: JSON.stringify({
-        model: env.ai.model,
-        stream: true,
-        max_tokens: 600,
-        messages: [{ role: 'system', content: system }, ...history, { role: 'user', content: message }],
-      }),
-      signal: AbortSignal.timeout(60000),
+
+  isConfigured: () =>
+    Boolean(env.ai.apiKey && env.ai.model && env.ai.baseUrl),
+
+  async *stream({ system, history = [], message }) {
+    const baseUrl = env.ai.baseUrl.replace(/\/+$/, '');
+
+    const res = await fetch(
+      `${baseUrl}/chat/completions`,
+      {
+        method: 'POST',
+
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${env.ai.apiKey}`,
+        },
+
+        body: JSON.stringify({
+          model: env.ai.model,
+          stream: true,
+          max_tokens: 600,
+
+          messages: [
+            {
+              role: 'system',
+              content: system,
+            },
+
+            ...history,
+
+            {
+              role: 'user',
+              content: message,
+            },
+          ],
+        }),
+
+        signal: AbortSignal.timeout(60000),
+      }
+    );
+
+    if (!res.ok || !res.body) {
+      const detail = await res.text().catch(() => '');
+
+      throw new Error(
+        providerErrorMessage(detail, res.status, 'OpenAI')
+      );
+    }
+
+    yield* readSse(res.body, (data) => {
+      if (data.error) {
+        throw new Error(
+          data.error.message || 'OpenAI stream error'
+        );
+      }
+
+      return data.choices?.[0]?.delta?.content || '';
     });
-    if (!res.ok || !res.body) throw new Error(`AI provider error ${res.status}`);
-    yield* readSse(res.body, (d) => d.choices?.[0]?.delta?.content || '');
   },
 };
 
-module.exports = { emergent, openai };
+// ==========================================
+// OPENROUTER PROVIDER
+// OpenAI-compatible API
+// ==========================================
+
+const openrouter = {
+  ...openai,
+
+  name: 'openrouter',
+
+  async *stream({ system, history = [], message }) {
+    const baseUrl = (
+      env.ai.baseUrl ||
+      'https://openrouter.ai/api/v1'
+    ).replace(/\/+$/, '');
+
+    const res = await fetch(
+      `${baseUrl}/chat/completions`,
+      {
+        method: 'POST',
+
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${env.ai.apiKey}`,
+
+          'HTTP-Referer': 'http://localhost:5173',
+          'X-Title': 'Emisify',
+        },
+
+        body: JSON.stringify({
+          model: env.ai.model,
+          stream: true,
+          max_tokens: 600,
+
+          messages: [
+            {
+              role: 'system',
+              content: system,
+            },
+
+            ...history,
+
+            {
+              role: 'user',
+              content: message,
+            },
+          ],
+        }),
+
+        signal: AbortSignal.timeout(60000),
+      }
+    );
+
+    if (!res.ok || !res.body) {
+      const detail = await res.text().catch(() => '');
+
+      throw new Error(
+        providerErrorMessage(detail, res.status, 'OpenRouter')
+      );
+    }
+
+    yield* readSse(res.body, (data) => {
+      if (data.error) {
+        throw new Error(
+          data.error.message || 'OpenRouter stream error'
+        );
+      }
+
+      return data.choices?.[0]?.delta?.content || '';
+    });
+  },
+};
+
+// ==========================================
+// GEMINI NATIVE API
+// Google AI Studio
+// ==========================================
+
+const gemini = {
+  name: 'gemini',
+
+  isConfigured: () =>
+    Boolean(env.ai.apiKey && env.ai.model),
+
+  async *stream({ system, history = [], message }) {
+    const model = encodeURIComponent(env.ai.model);
+
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
+      {
+        method: 'POST',
+
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': env.ai.apiKey,
+        },
+
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: system }],
+          },
+
+          contents: [
+            ...history.map((item) => ({
+              role:
+                item.role === 'assistant'
+                  ? 'model'
+                  : 'user',
+
+              parts: [{ text: item.content }],
+            })),
+
+            {
+              role: 'user',
+              parts: [{ text: message }],
+            },
+          ],
+
+          generationConfig: {
+            maxOutputTokens: 600,
+            temperature: 0.7,
+          },
+        }),
+
+        signal: AbortSignal.timeout(60000),
+      }
+    );
+
+    if (!res.ok || !res.body) {
+      const detail = await res.text().catch(() => '');
+
+      throw new Error(
+        providerErrorMessage(detail, res.status, 'Gemini')
+      );
+    }
+
+    yield* readSse(res.body, (data) => {
+      if (data.error) {
+        throw new Error(
+          data.error.message || 'Gemini stream error'
+        );
+      }
+
+      return (
+        data.candidates?.[0]?.content?.parts
+          ?.map((part) => part.text || '')
+          .join('') || ''
+      );
+    });
+  },
+};
+
+// ==========================================
+// EMERGENT BRIDGE
+// Python service with Emergent Universal Key
+// ==========================================
+
+const emergent = {
+  name: 'emergent',
+
+  isConfigured: () =>
+    Boolean(env.ai.bridgeUrl && env.ai.bridgeToken),
+
+  async *stream({ system, history = [], message }) {
+    const res = await fetch(env.ai.bridgeUrl, {
+      method: 'POST',
+
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Bridge-Token': env.ai.bridgeToken,
+      },
+
+      body: JSON.stringify({
+        system,
+        history,
+        message,
+
+        model: env.ai.model || 'claude-sonnet-5-5',
+        provider: 'anthropic',
+      }),
+
+      signal: AbortSignal.timeout(60000),
+    });
+
+    if (!res.ok || !res.body) {
+      const detail = await res.text().catch(() => '');
+
+      throw new Error(
+        providerErrorMessage(detail, res.status, 'Emergent Bridge')
+      );
+    }
+
+    yield* readSse(res.body, (data) => {
+      if (data.type === 'error') {
+        throw new Error(
+          data.message || 'AI bridge stream error'
+        );
+      }
+
+      return data.type === 'delta'
+        ? data.text || ''
+        : '';
+    });
+  },
+};
+
+// ==========================================
+// EXPORT PROVIDERS
+// ==========================================
+
+module.exports = {
+  openai,
+  openrouter,
+  gemini,
+  emergent,
+};

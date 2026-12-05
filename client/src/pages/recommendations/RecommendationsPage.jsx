@@ -13,7 +13,7 @@ export default function RecommendationsPage() {
   const options = [{ value: 'ALL', label: t('rec.all') }, ...['TRANSPORT', 'ELECTRICITY', 'AC', 'ELECTRONICS'].map((c) => ({ value: c, label: t(`act.${c}`) }))];
   return (
     <>
-      <PageHeader title={t('rec.title')} subtitle={t('rec.sub')} testId="recommendations-title" />
+      <PageHeader title={t('rec.title')} subtitle={t('rec.sub')} ai="actions" testId="recommendations-title" />
       <div className="mb-6 border-b border-line pb-5"><Pills value={cat} onChange={setCat} options={options} testId="recommendation-tab" label={t('rec.title')} /></div>
       {loading && !data && <PageSkeleton />}
       {error && <ErrorMessage error={error} onRetry={reload} />}

@@ -14,7 +14,15 @@ export function formatMonth(key, lang) {
   return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'id-ID', { month: 'short', timeZone: 'UTC' }).format(new Date(`${key}-15T12:00:00Z`));
 }
 
+// Server calendar (APP_TIMEZONE) from /auth/session or /activities/categories; the browser's zone is only a fallback.
+let serverTz = null;
+export function setServerClock(d) {
+  if (!d?.timezone) return;
+  try { new Intl.DateTimeFormat('en-CA', { timeZone: d.timezone }); serverTz = d.timezone; } catch { serverTz = null; }
+}
+
 export const todayInput = () => {
+  if (serverTz) return new Intl.DateTimeFormat('en-CA', { timeZone: serverTz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };

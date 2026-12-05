@@ -24,12 +24,20 @@ const createUser = ({ name, email, age = null, passwordHash = null, googleId = n
   [db.newId(), name, email, age, passwordHash, googleId],
 );
 
+const emailTaken = () => new AppError(409, 'EMAIL_TAKEN', 'Email sudah terdaftar', { fields: { email: { code: 'emailTaken' } } });
+// PostgreSQL error code for a UNIQUE constraint violation (e.g. two requests creating the same email at once).
+const isUniqueViolation = (e) => e?.code === '23505';
+
 async function register({ name, email, age, password }) {
-  const exists = await findUserBy('email', email);
-  if (exists) throw new AppError(409, 'EMAIL_TAKEN', 'Email sudah terdaftar', { fields: { email: { code: 'emailTaken' } } });
+  if (await findUserBy('email', email)) throw emailTaken();
   const passwordHash = await bcrypt.hash(password, 12);
-  const user = await createUser({ name, email, age, passwordHash });
-  return publicUser(user);
+  try {
+    return publicUser(await createUser({ name, email, age, passwordHash }));
+  } catch (e) {
+    // The check above can lose a race against a parallel registration; the UNIQUE index is the real guard.
+    if (isUniqueViolation(e)) throw emailTaken();
+    throw e;
+  }
 }
 
 async function login({ email, password }) {
@@ -80,14 +88,25 @@ async function googleLogin(code, redirectUri) {
     throw new AppError(401, 'GOOGLE_FAILED', 'Akun Google tidak dapat diverifikasi');
   }
   const email = info.email.toLowerCase();
-  let user = await findUserBy('googleId', info.sub);
-  if (!user) {
-    const byEmail = await findUserBy('email', email);
-    user = byEmail
-      ? await db.one('UPDATE "User" SET "googleId" = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *', [info.sub, byEmail.id])
-      : await createUser({ name: (info.name || email.split('@')[0]).slice(0, 60), email, googleId: info.sub });
+  let user;
+  try {
+    user = await findOrCreateGoogleUser(info, email);
+  } catch (e) {
+    // Two first-time Google logins at once: the loser hits the UNIQUE index; retrying now finds the winner's row.
+    if (!isUniqueViolation(e)) throw e;
+    user = await findOrCreateGoogleUser(info, email);
   }
   return publicUser(user);
+}
+
+async function findOrCreateGoogleUser(info, email) {
+  const linked = await findUserBy('googleId', info.sub);
+  if (linked) return linked;
+  const byEmail = await findUserBy('email', email);
+  if (byEmail) {
+    return db.one('UPDATE "User" SET "googleId" = $1, "updatedAt" = NOW() WHERE id = $2 RETURNING *', [info.sub, byEmail.id]);
+  }
+  return createUser({ name: (info.name || email.split('@')[0]).slice(0, 60), email, googleId: info.sub });
 }
 
 async function forgotPassword(email, lang) {
@@ -104,7 +123,6 @@ async function forgotPassword(email, lang) {
     await sendMail({ to: user.email, ...resetEmail({ name: user.name, link, minutes: env.resetTokenMinutes, lang }) });
   } catch (e) {
     console.error('[mail] gagal mengirim email reset:', e.message);
-    throw new AppError(502, 'MAIL_FAILED', 'Email gagal dikirim. Coba lagi nanti.');
   }
 }
 
@@ -118,8 +136,14 @@ async function resetPassword(raw, password) {
   const rec = await findValidToken(raw);
   const passwordHash = await bcrypt.hash(password, 12);
   await db.transaction(async (client) => {
+    // Claim the token first. The WHERE clause makes this atomic: when two requests carry the same token,
+    // only one can flip usedAt from NULL; the other updates 0 rows and is rejected (token is single-use).
+    const claimed = await db.one(
+      'UPDATE "PasswordResetToken" SET "usedAt" = NOW() WHERE id = $1 AND "usedAt" IS NULL AND "expiresAt" > NOW() RETURNING id',
+      [rec.id], client,
+    );
+    if (!claimed) throw new AppError(400, 'INVALID_TOKEN', 'Tautan reset tidak valid atau sudah kedaluwarsa');
     await db.query('UPDATE "User" SET "passwordHash" = $1, "tokenVersion" = "tokenVersion" + 1, "updatedAt" = NOW() WHERE id = $2', [passwordHash, rec.userId], client);
-    await db.query('UPDATE "PasswordResetToken" SET "usedAt" = NOW() WHERE id = $1', [rec.id], client);
     await db.query('DELETE FROM "PasswordResetToken" WHERE "userId" = $1 AND "usedAt" IS NULL', [rec.userId], client);
   });
 }

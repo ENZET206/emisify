@@ -20,8 +20,10 @@ const L = {
 };
 
 const csvCell = (v) => {
-  const s = String(v ?? '');
-  return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  let s = String(v ?? '');
+  // Neutralize spreadsheet formulas (CSV injection): text starting with = + - @ tab or CR gets a leading apostrophe.
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
 function rowsFor(items, lang) {
@@ -33,7 +35,7 @@ function rowsFor(items, lang) {
 }
 
 async function exportHistory(user, q, format, lang) {
-  const data = await list(user.id, q);
+  const data = await list(user.id, q, { all: true });
   const l = L[lang];
   const stamp = todayKey();
   const filename = `emisify-riwayat-${stamp}.${format}`;

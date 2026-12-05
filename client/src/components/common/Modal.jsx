@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useLang } from '../../context/LangContext';
 
-// Accessible modal: Escape to close, focus moved inside and restored, body scroll locked.
+// Accessible modal: Escape to close, focus moved inside and restored, body scroll locked. Springs in, fades out.
 export function Modal({ open, onClose, title, children, footer, size = 'md', testId = 'modal' }) {
   const { t } = useLang();
   const panel = useRef(null);
@@ -32,22 +33,28 @@ export function Modal({ open, onClose, title, children, footer, size = 'md', tes
     };
   }, [open, onClose]);
 
-  if (!open) return null;
   const width = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-2xl' }[size];
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-4">
-      <div className="absolute inset-0 animate-[rise_.2s_ease-out_both] bg-ink/40 backdrop-blur-[2px]" onClick={onClose} aria-hidden />
-      <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${testId}-title`} data-testid={testId}
-        className={`relative flex max-h-[92dvh] w-full ${width} animate-pop flex-col overflow-hidden rounded-t-[2rem] bg-soft shadow-lift sm:rounded-[2rem]`}>
-        <div className="flex items-start justify-between gap-4 px-6 pb-2 pt-6">
-          <h2 id={`${testId}-title`} className="text-lg font-bold text-ink">{title}</h2>
-          <button type="button" data-close onClick={onClose} aria-label={t('common.close')} data-testid={`${testId}-close`}
-            className="-mr-2 -mt-1 rounded-full p-2 text-muted transition-colors hover:bg-peach/60 hover:text-ink"><X className="h-5 w-5" /></button>
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-4">
+          <motion.div className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]" onClick={onClose} aria-hidden
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }} />
+          <motion.div ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${testId}-title`} data-testid={testId}
+            initial={{ opacity: 0, y: 48, scale: 0.94 }} animate={{ opacity: 1, y: 0, scale: 1, transition: { type: 'spring', stiffness: 380, damping: 28 } }}
+            exit={{ opacity: 0, y: 24, scale: 0.97, transition: { duration: 0.18 } }}
+            className={`relative flex max-h-[92dvh] w-full ${width} flex-col overflow-hidden rounded-t-[2rem] bg-soft shadow-lift sm:rounded-[2rem]`}>
+            <div className="flex items-start justify-between gap-4 px-6 pb-2 pt-6">
+              <h2 id={`${testId}-title`} className="text-lg font-bold text-ink">{title}</h2>
+              <button type="button" data-close onClick={onClose} aria-label={t('common.close')} data-testid={`${testId}-close`}
+                className="-mr-2 -mt-1 rounded-full p-2 text-muted transition-[background-color,color,transform] duration-300 hover:rotate-90 hover:bg-peach/60 hover:text-ink"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="overflow-y-auto px-6 pb-6">{children}</div>
+            {footer && <div className="flex flex-col-reverse gap-2 border-t border-line/70 bg-white/60 px-6 py-4 sm:flex-row sm:justify-end">{footer}</div>}
+          </motion.div>
         </div>
-        <div className="overflow-y-auto px-6 pb-6">{children}</div>
-        {footer && <div className="flex flex-col-reverse gap-2 border-t border-line/70 bg-white/60 px-6 py-4 sm:flex-row sm:justify-end">{footer}</div>}
-      </div>
-    </div>,
+      )}
+    </AnimatePresence>,
     document.body,
   );
 }

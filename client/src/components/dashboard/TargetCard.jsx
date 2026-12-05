@@ -7,6 +7,7 @@ import { useToast } from '../../context/ToastContext';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { Field, TextInput } from '../common/Input';
+import { ProgressBar } from '../../motion/Interactive';
 import { formatKg, formatNumber, errorMessage } from '../../utils/format';
 
 function TargetModal({ open, onClose, current, onSaved }) {
@@ -72,13 +73,11 @@ export function TargetCard({ data, onChanged }) {
             </p>
           ) : <p className="text-sm text-muted">{t('target.empty')}</p>}
         </div>
-        <Button size="sm" variant={tg ? 'outline' : 'primary'} icon={tg ? Pencil : Target} onClick={() => setOpen(true)} data-testid="target-edit-button">{tg ? t('common.edit') : t('target.set')}</Button>
+        <Button size="sm" variant={tg ? 'outline' : 'primary'} icon={tg ? Pencil : Target} onClick={() => setOpen(true)} className="min-h-11" data-testid="target-edit-button">{tg ? t('common.edit') : t('target.set')}</Button>
       </div>
       {tg && (
         <div className="mt-4">
-          <div className="h-3 overflow-hidden rounded-full bg-white" role="progressbar" aria-valuenow={tg.usedPct} aria-valuemin={0} aria-valuemax={100} aria-label={t('target.title')}>
-            <div className={`h-full rounded-full transition-[width] duration-700 ${bar}`} style={{ width: `${Math.min(100, tg.usedPct)}%` }} />
-          </div>
+          <ProgressBar pct={tg.usedPct} track="h-3 bg-white" bar={bar} role="progressbar" aria-valuenow={tg.usedPct} aria-valuemin={0} aria-valuemax={100} aria-label={t('target.title')} />
           <p className="mt-2 flex justify-between text-xs font-semibold text-muted">
             <span data-testid="target-used">{t('target.used', { pct: formatNumber(tg.usedPct, lang), kg: formatNumber(data.thisMonthKg, lang) })}</span>
             <span>{t('target.of', { kg: formatKg(tg.kg, lang) })}</span>

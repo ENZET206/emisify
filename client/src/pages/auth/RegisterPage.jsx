@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Lock, ArrowRight, UserRound, CalendarDays } from 'lucide-react';
 import { AuthShell, PasswordInput } from '../../components/common/AuthShell';
+import { BackButton } from '../../components/common/BackButton';
 import { Field, TextInput } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
 import { ErrorMessage } from '../../components/common/Feedback';
@@ -79,9 +80,10 @@ export default function RegisterPage() {
         </Field>
         {apiError && <ErrorMessage error={apiError} />}
         <Button type="submit" variant="dark" size="lg" className="w-full" loading={loading} iconRight={ArrowRight} data-testid="register-submit-button">{t('auth.register')}</Button>
-        <p className="text-center text-sm text-ink/80">{t('auth.haveAccount')} <Link to="/login" className="font-bold text-terracotta hover:underline" data-testid="register-to-login-link">{t('auth.login')}</Link></p>
+        <p className="text-center text-sm text-ink/80">{t('auth.haveAccount')} <Link to="/login" replace className="font-bold text-terracotta hover:underline" data-testid="register-to-login-link">{t('auth.login')}</Link></p>
       </form>
       <GoogleButton />
+      <BackButton />
     </AuthShell>
   );
 }

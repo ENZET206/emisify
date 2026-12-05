@@ -13,7 +13,7 @@ export default function SelectActivityPage() {
   return (
     <>
       <Stepper step={1} />
-      <PageHeader title={t('calc.selectTitle')} subtitle={t('calc.selectSub')} />
+      <PageHeader title={t('calc.selectTitle')} subtitle={t('calc.selectSub')} ai="calculator" />
       {loading && <PageSkeleton />}
       {error && <ErrorMessage error={error} onRetry={reload} />}
       {data && (

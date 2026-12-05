@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Mail, Lock, ArrowRight } from 'lucide-react';
 import { AuthShell, PasswordInput } from '../../components/common/AuthShell';
+import { BackButton } from '../../components/common/BackButton';
 import { Field, TextInput } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
 import { ErrorMessage } from '../../components/common/Feedback';
@@ -36,6 +37,7 @@ export default function LoginPage() {
     if (Object.keys(errs).length) return;
     setLoading(true);
     setApiError(null);
+    
     try {
       const user = await login({ email: form.email.trim(), password: form.password });
       toast.success(t('auth.welcome', { name: user.name }));
@@ -62,9 +64,10 @@ export default function LoginPage() {
         <div className="-mt-2 text-right"><Link to="/forgot-password" className="text-sm font-semibold text-terracotta hover:underline" data-testid="login-forgot-link">{t('auth.forgotLink')}</Link></div>
         {apiError && <ErrorMessage error={apiError} />}
         <Button type="submit" variant="dark" size="lg" className="w-full" loading={loading} iconRight={ArrowRight} data-testid="login-submit-button">{t('auth.login')}</Button>
-        <p className="text-center text-sm text-ink/80">{t('auth.noAccount')} <Link to="/register" className="font-bold text-terracotta hover:underline" data-testid="login-to-register-link">{t('auth.register')}</Link></p>
+        <p className="text-center text-sm text-ink/80">{t('auth.noAccount')} <Link to="/register" replace className="font-bold text-terracotta hover:underline" data-testid="login-to-register-link">{t('auth.register')}</Link></p>
       </form>
       <GoogleButton />
+      <BackButton />
     </AuthShell>
   );
 }

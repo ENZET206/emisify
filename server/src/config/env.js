@@ -1,4 +1,6 @@
-require('dotenv').config();
+const path = require('path');
+// Load this backend's .env regardless of the shell's current working directory.
+require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 
 function required(name) {
   const v = process.env[name];
@@ -30,9 +32,9 @@ const env = {
   resetTokenMinutes: Number(process.env.RESET_TOKEN_MINUTES || 60),
   ai: {
     provider: (process.env.AI_PROVIDER || 'demo').toLowerCase(),
-    apiKey: process.env.AI_API_KEY || '',
-    model: process.env.AI_MODEL || '',
-    baseUrl: process.env.AI_BASE_URL || 'https://api.openai.com/v1',
+    apiKey: (process.env.AI_API_KEY || '').trim(),
+    model: (process.env.AI_MODEL || '').trim(),
+    baseUrl: (process.env.AI_BASE_URL || 'https://api.openai.com/v1').trim(),
     bridgeUrl: process.env.AI_BRIDGE_URL || '',
     bridgeToken: process.env.AI_BRIDGE_TOKEN || '',
   },

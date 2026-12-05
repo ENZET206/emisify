@@ -6,6 +6,13 @@ export default defineConfig(({ mode }) => {
   const hmrClientPort = env.VITE_HMR_CLIENT_PORT ? Number(env.VITE_HMR_CLIENT_PORT) : undefined;
   return {
     plugins: [react()],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: { recharts: ['recharts'], motion: ['framer-motion'], vendor: ['react', 'react-dom', 'react-router-dom'] },
+        },
+      },
+    },
     server: {
       port: 5173,
       allowedHosts: true,

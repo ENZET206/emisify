@@ -4,8 +4,10 @@ const dashboard = require('../services/dashboard.service');
 const { ACTIVITY_TYPES } = require('../services/calculator/definitions');
 const v = require('../validators/app.validator');
 const { exportHistory } = require('../services/export.service');
+const { todayKey, TZ } = require('../utils/time');
 
-exports.categories = async (req, res) => ok(res, { activities: ACTIVITY_TYPES });
+// `today`/`timezone` are additive: the client uses the server calendar day (APP_TIMEZONE) instead of the browser's.
+exports.categories = async (req, res) => ok(res, { activities: ACTIVITY_TYPES, today: todayKey(), timezone: TZ });
 exports.preview = async (req, res) => ok(res, await calc.preview(v.calculationBody.parse(req.body)));
 exports.create = async (req, res) => ok(res, await calc.create(req.user.id, v.calculationBody.parse(req.body)), 201);
 exports.list = async (req, res) => ok(res, await calc.list(req.user.id, v.listQuery.parse(req.query)));

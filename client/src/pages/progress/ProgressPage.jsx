@@ -90,7 +90,7 @@ export default function ProgressPage() {
   return (
     <>
       <div className="mb-4"><BackButton /></div>
-      <PageHeader title={t('pr.title')} subtitle={t('pr.sub')} testId="progress-title" />
+      <PageHeader title={t('pr.title')} subtitle={t('pr.sub')} ai="progress" testId="progress-title" />
       {loading && <PageSkeleton />}
       {error && <ErrorMessage error={error} onRetry={reload} />}
       {data && (

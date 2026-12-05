@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../services/api';
+import { setServerClock } from '../utils/format';
 
 let cached = null;
 
@@ -9,7 +10,7 @@ export function useActivities() {
   const load = () => {
     setState((s) => ({ ...s, loading: true, error: null }));
     api.get('/activities/categories')
-      .then((d) => { cached = d.activities; setState({ data: cached, loading: false, error: null }); })
+      .then((d) => { setServerClock(d); cached = d.activities; setState({ data: cached, loading: false, error: null }); })
       .catch((error) => setState({ data: null, loading: false, error }));
   };
   useEffect(() => { if (!cached) load(); }, []);

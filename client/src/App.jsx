@@ -1,4 +1,5 @@
 import { BrowserRouter } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { LangProvider } from './context/LangContext';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
@@ -12,7 +13,7 @@ export default function App() {
         <ToastProvider>
           <AuthProvider>
             <CalculatorProvider>
-              <AppRoutes />
+              <MotionConfig reducedMotion="user"><AppRoutes /></MotionConfig>
             </CalculatorProvider>
           </AuthProvider>
         </ToastProvider>

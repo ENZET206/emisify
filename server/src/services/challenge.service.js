@@ -60,23 +60,36 @@ async function join(userId, id) {
 }
 
 // One check-in per cooldown window; completion happens only when progress reaches the target.
+// The UPDATE re-checks every rule in its WHERE clause, so concurrent requests can't bypass the cooldown or double-count.
 async function checkin(userId, id) {
   const { c, uc } = await load(userId, id);
   if (!uc) throw new AppError(409, 'NOT_JOINED', 'Ikuti tantangan ini terlebih dahulu');
-  const s = shape(c, uc);
-  if (s.state === 'COMPLETED') throw new AppError(409, 'ALREADY_COMPLETED', 'Tantangan ini sudah selesai');
-  if (s.state === 'EXPIRED') throw new AppError(409, 'EXPIRED', 'Periode tantangan sudah berakhir. Ikuti ulang untuk memulai lagi.');
-  if (s.nextCheckinAt) throw new AppError(429, 'CHECKIN_COOLDOWN', 'Kamu sudah mencatat progres. Coba lagi nanti.', { nextCheckinAt: s.nextCheckinAt });
-  const progress = uc.progress + 1;
-  const done = progress >= c.target;
+  const assertCanCheckin = (row) => {
+    const s = shape(c, row);
+    if (s.state === 'COMPLETED') throw new AppError(409, 'ALREADY_COMPLETED', 'Tantangan ini sudah selesai');
+    if (s.state === 'EXPIRED') throw new AppError(409, 'EXPIRED', 'Periode tantangan sudah berakhir. Ikuti ulang untuk memulai lagi.');
+    if (s.nextCheckinAt) throw new AppError(429, 'CHECKIN_COOLDOWN', 'Kamu sudah mencatat progres. Coba lagi nanti.', { nextCheckinAt: s.nextCheckinAt });
+  };
+  assertCanCheckin(uc);
   const now = new Date();
-  const saved = await db.one(
-    `UPDATE "UserChallenge" SET progress = $1, "lastCheckinAt" = $2,
-       status = CASE WHEN $3 THEN 'COMPLETED'::"UserChallengeStatus" ELSE status END,
-       "completedAt" = CASE WHEN $3 THEN $2 ELSE "completedAt" END
-     WHERE id = $4 RETURNING *`,
-    [progress, now, done, uc.id],
-  );
+  const saved = await db.transaction(async (client) => {
+    const row = await db.one(
+      `UPDATE "UserChallenge" SET progress = progress + 1, "lastCheckinAt" = $1,
+         status = CASE WHEN progress + 1 >= $2 THEN 'COMPLETED'::"UserChallengeStatus" ELSE status END,
+         "completedAt" = CASE WHEN progress + 1 >= $2 THEN $1 ELSE "completedAt" END
+       WHERE id = $3 AND status = 'JOINED'
+         AND "joinedAt" + make_interval(days => $4) >= $1
+         AND ("lastCheckinAt" IS NULL OR "lastCheckinAt" + make_interval(secs => $5) <= $1)
+       RETURNING *`,
+      [now, c.target, uc.id, c.periodDays, env.challengeCooldownHours * 3600],
+      client,
+    );
+    if (row) return row;
+    // Lost the race (or state changed): report the current reason.
+    assertCanCheckin(await db.one('SELECT * FROM "UserChallenge" WHERE id = $1', [uc.id], client));
+    throw new AppError(409, 'CHECKIN_CONFLICT', 'Progres sedang diproses. Coba lagi.');
+  });
+  const done = saved.status === 'COMPLETED';
   const newlyEarned = await evaluateAchievements(userId);
   return { challenge: shape(c, saved), completed: done, newlyEarned };
 }

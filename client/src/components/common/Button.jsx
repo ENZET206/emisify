@@ -10,15 +10,16 @@ const VARIANTS = {
   danger: 'border border-danger/30 bg-white text-danger hover:bg-[#FDECEA]',
   dangerSolid: 'bg-danger text-white hover:bg-[#9A1E15]',
 };
+const SHEEN = new Set(['primary', 'dark', 'forest', 'dangerSolid']);
 const SIZES = { sm: 'h-9 px-4 text-sm', md: 'h-11 px-5 text-[15px]', lg: 'h-12 px-6 text-base' };
 
 export function Button({ variant = 'primary', size = 'md', loading, icon: Icon, iconRight: IconRight, className = '', to, href, children, disabled, ...rest }) {
-  const cls = `inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-[background-color,border-color,transform,box-shadow] duration-200 hover:-translate-y-px active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 ${VARIANTS[variant]} ${SIZES[size]} ${className}`;
+  const cls = `relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-full font-semibold transition-[background-color,border-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[.96] disabled:pointer-events-none disabled:opacity-50 ${SHEEN.has(variant) ? 'btn-sheen' : ''} ${VARIANTS[variant]} ${SIZES[size]} ${className}`;
   const content = (
     <>
       {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : Icon && <Icon className="h-4 w-4" aria-hidden />}
       {children}
-      {IconRight && !loading && <IconRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden />}
+      {IconRight && !loading && <IconRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" aria-hidden />}
     </>
   );
   if (href) { const { as, ...a } = rest; return <a href={href} className={`group ${cls}`} {...a}>{content}</a>; }

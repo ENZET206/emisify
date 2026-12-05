@@ -26,7 +26,7 @@ export default function ImpactPage() {
 
   return (
     <>
-      <PageHeader title={t('impact.title')} subtitle={t('impact.sub')} actions={<RangePills value={range} onChange={setRange} />} testId="impact-title" />
+      <PageHeader title={t('impact.title')} subtitle={t('impact.sub')} actions={<RangePills value={range} onChange={setRange} />} ai="impact" testId="impact-title" />
       {loading && !data && <PageSkeleton />}
       {error && <ErrorMessage error={error} onRetry={reload} />}
       {data && (data.totalKg === 0 ? (

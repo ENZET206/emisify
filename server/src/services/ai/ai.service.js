@@ -3,11 +3,20 @@ const env = require('../../config/env');
 const { AppError } = require('../../utils/http');
 const { buildSystemPrompt } = require('./prompt');
 const demo = require('./providers/demo.provider');
-const { emergent, openai } = require('./providers/live.providers');
+const {
+  emergent,
+  openai,
+  gemini,
+  openrouter,
+} = require('./providers/live.providers');
 const { dayKeyToDate, addDaysKey, todayKey } = require('../../utils/time');
 
-const LIVE = { emergent, openai };
-
+const LIVE = {
+  emergent,
+  openai,
+  gemini,
+  openrouter,
+};
 function activeProvider() {
   const p = LIVE[env.ai.provider];
   return p && p.isConfigured() ? p : null;
@@ -71,7 +80,7 @@ async function clear(userId, recommendationId) {
   );
 }
 
-// Streams the answer through `emit(event)`; falls back to demo mode if the live provider fails before any text.
+// Streams the answer through `emit(event)`; demo is used only when no live provider is configured.
 async function chat(userId, { message, recommendationId, lang }, emit) {
   const recommendation = await recommendationContext(recommendationId, lang);
   const ctx = await userContext(userId);
@@ -91,15 +100,19 @@ async function chat(userId, { message, recommendationId, lang }, emit) {
         emit({ type: 'delta', text });
       }
     } catch (err) {
+      // Do not silently replace a failed live response with a plausible-looking demo answer.
+      // The server log contains the provider diagnostic; the client receives a safe error code.
       console.error('[ai] live provider failed:', err.message);
-      if (answer) {
-        emit({ type: 'error', message: 'stream_interrupted' });
-      } else {
-        mode = 'demo';
-        emit({ type: 'meta', mode, provider: 'demo', fallback: true });
+      emit({ type: 'error', message: answer ? 'stream_interrupted' : 'provider_failed' });
+      if (!answer) {
+        emit({ type: 'done', id: null, mode: 'live', failed: true });
+        return;
       }
     }
   }
+
+  // Demo is used only when no live provider is configured, never as a silent fallback
+  // after an OpenAI request has actually been attempted.
   if (mode === 'demo') {
     for await (const text of demo.stream({ message, lang, contextSummary: ctx.summary, recommendation })) {
       answer += text;

@@ -1,14 +1,16 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { useLang } from '../../context/LangContext';
+import { AiSuggestions } from '../ai/AiSuggestions';
 
-export function PageHeader({ title, subtitle, eyebrow, actions, testId = 'page-title' }) {
+export function PageHeader({ title, subtitle, eyebrow, actions, ai, testId = 'page-title' }) {
   return (
     <header className="mb-6 flex flex-col gap-4 sm:mb-8 lg:flex-row lg:items-end lg:justify-between">
-      <div className="max-w-2xl">
+      <div className="stagger max-w-2xl">
         {eyebrow && <p className="label-sm mb-2">{eyebrow}</p>}
         <h1 data-testid={testId} className="text-[1.85rem] font-extrabold leading-tight sm:text-4xl">{title}</h1>
         {subtitle && <p className="mt-2 text-base text-muted sm:text-lg">{subtitle}</p>}
+        {ai && <AiSuggestions page={ai} />}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </header>
@@ -33,7 +35,7 @@ export function Pills({ options, value, onChange, testId, label, tone = 'terraco
       {options.map((o) => (
         <button key={o.value} type="button" role="tab" aria-selected={value === o.value} data-testid={`${testId}-${String(o.value).toLowerCase()}`}
           onClick={() => onChange(o.value)}
-          className={`shrink-0 rounded-full px-5 py-2.5 text-sm font-semibold transition-[background-color,color,box-shadow] duration-200 ${value === o.value ? active : 'border border-line bg-white text-ink hover:border-brown/30'}`}>
+          className={`min-h-11 shrink-0 rounded-full px-5 py-2.5 text-sm font-semibold transition-[background-color,color,box-shadow] duration-200 ${value === o.value ? active : 'border border-line bg-white text-ink hover:border-brown/30'}`}>
           {o.label}
         </button>
       ))}

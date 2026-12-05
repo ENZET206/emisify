@@ -9,6 +9,11 @@ export class ApiError extends Error {
   }
 }
 
+// Global 401 handler (registered by AuthProvider). /auth/* calls report their own errors (e.g. wrong password).
+let unauthorizedHandler = null;
+export const onUnauthorized = (fn) => { unauthorizedHandler = fn; return () => { if (unauthorizedHandler === fn) unauthorizedHandler = null; }; };
+const notifyUnauthorized = (path, status) => { if (status === 401 && !path.startsWith('/auth/')) unauthorizedHandler?.(); };
+
 async function request(path, { method = 'GET', body, signal } = {}) {
   let res;
   try {
@@ -26,6 +31,7 @@ async function request(path, { method = 'GET', body, signal } = {}) {
   const json = await res.json().catch(() => null);
   if (!res.ok || !json?.success) {
     const err = json?.error || {};
+    notifyUnauthorized(path, res.status);
     throw new ApiError(res.status, err.code || 'UNKNOWN', err.message || json?.detail || 'Request failed', err.details);
   }
   return json.data;
@@ -48,6 +54,7 @@ export async function streamChat(body, onEvent, signal) {
     signal,
   });
   if (!res.ok || !res.body) {
+    notifyUnauthorized('/ai/chat', res.status);
     const json = await res.json().catch(() => null);
     throw new ApiError(res.status, json?.error?.code || 'AI_ERROR', json?.error?.message || 'AI request failed');
   }

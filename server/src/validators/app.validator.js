@@ -14,6 +14,9 @@ const listQuery = z.object({
   category: z.enum(['ALL', 'TRANSPORT', 'ELECTRICITY', 'AC', 'ELECTRONICS']).default('ALL'),
   range: z.enum(['all', '7d', '30d', 'month', 'lastMonth']).default('all'),
   sort: z.enum(['newest', 'oldest', 'highest', 'lowest']).default('newest'),
+  // Optional pagination (additive). Without `page`, the list keeps the old behaviour (up to 500 items).
+  page: z.coerce.number().int().min(1).max(100000).optional(),
+  pageSize: z.coerce.number().int().min(1).max(100).optional(),
 });
 
 const impactQuery = z.object({ range: z.enum(['all', '30d', 'month']).default('month') });

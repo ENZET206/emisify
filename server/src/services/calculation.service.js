@@ -110,18 +110,31 @@ const LIST_ORDER = {
   lowest: '"resultKg" ASC',
 };
 
-async function list(userId, q) {
+const LIST_LIMIT = 500;
+const EXPORT_LIMIT = 20000;
+
+// totalKg/count always aggregate every filtered row; items are paged (page/pageSize) or capped at LIST_LIMIT.
+async function list(userId, q, { all = false } = {}) {
   const params = [userId];
-  let sql = 'SELECT * FROM "Calculation" WHERE "userId" = $1';
-  sql += rangeWhere(q.range, params);
+  let where = 'WHERE "userId" = $1';
+  where += rangeWhere(q.range, params);
   if (q.category !== 'ALL') {
     params.push(q.category);
-    sql += ` AND "activityType" = $${params.length}`;
+    where += ` AND "activityType" = $${params.length}`;
   }
-  sql += ` ORDER BY ${LIST_ORDER[q.sort] || LIST_ORDER.newest} LIMIT 500`;
-  const rows = await db.query(sql, params);
-  const totalKg = round(rows.reduce((s, r) => s + r.resultKg, 0));
-  return { items: rows.map(serialize), totalKg, count: rows.length };
+  const pageSize = q.page ? q.pageSize || 50 : null;
+  const limit = all ? EXPORT_LIMIT : pageSize || LIST_LIMIT;
+  const offset = pageSize ? (q.page - 1) * pageSize : 0;
+  const [agg, rows] = await Promise.all([
+    db.one(`SELECT COUNT(*)::int AS count, COALESCE(SUM("resultKg"), 0)::float8 AS total FROM "Calculation" ${where}`, params),
+    db.query(
+      `SELECT * FROM "Calculation" ${where} ORDER BY ${LIST_ORDER[q.sort] || LIST_ORDER.newest}, id ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset],
+    ),
+  ]);
+  const result = { items: rows.map(serialize), totalKg: round(agg.total), count: agg.count };
+  if (pageSize) Object.assign(result, { page: q.page, pageSize, hasMore: offset + rows.length < agg.count });
+  return result;
 }
 
 async function get(userId, id) {

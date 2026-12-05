@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Trash2, History as HistoryIcon, ArrowRight, FileSpreadsheet, FileText } from 'lucide-react';
+import { ChevronRight, Trash2, History as HistoryIcon, ArrowRight, FileSpreadsheet, FileText, ChevronDown } from 'lucide-react';
 import { useApi } from '../../hooks/useApi';
 import { useLang } from '../../context/LangContext';
 import { useToast } from '../../context/ToastContext';
@@ -13,11 +13,24 @@ import { PageSkeleton, ErrorMessage, EmptyState } from '../../components/common/
 import { getIcon, ACTIVITY_TONE } from '../../utils/icons';
 import { formatKg, formatDate, errorMessage } from '../../utils/format';
 
+const PAGE_SIZE = 50;
+
 export default function HistoryPage() {
   const { t, pick, lang } = useLang();
   const toast = useToast();
   const [f, setF] = useState({ category: 'ALL', range: 'all', sort: 'newest' });
-  const { data, loading, error, reload } = useApi(`/calculations?category=${f.category}&range=${f.range}&sort=${f.sort}`);
+  const query = `category=${f.category}&range=${f.range}&sort=${f.sort}`;
+  const { data, loading, error, reload } = useApi(`/calculations?${query}&page=1&pageSize=${PAGE_SIZE}`);
+  const [more, setMore] = useState({ items: [], page: 1, hasMore: false, loading: false });
+  useEffect(() => { setMore({ items: [], page: 1, hasMore: Boolean(data?.hasMore), loading: false }); }, [data]);
+  const items = data ? [...data.items, ...more.items] : [];
+  const loadMore = async () => {
+    setMore((m) => ({ ...m, loading: true }));
+    try {
+      const next = await api.get(`/calculations?${query}&page=${more.page + 1}&pageSize=${PAGE_SIZE}`);
+      setMore((m) => ({ items: [...m.items, ...next.items], page: next.page, hasMore: next.hasMore, loading: false }));
+    } catch (err) { toast.error(errorMessage(err, t)); setMore((m) => ({ ...m, loading: false })); }
+  };
   const [target, setTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
@@ -52,13 +65,13 @@ export default function HistoryPage() {
       </div>
       {loading && !data && <PageSkeleton />}
       {error && <ErrorMessage error={error} onRetry={reload} />}
-      {data && (data.items.length === 0 ? (
+      {data && (items.length === 0 ? (
         <EmptyState icon={HistoryIcon} title={filtered ? t('history.emptyFilter') : t('history.empty')} body={filtered ? null : t('history.emptyBody')} testId="history-empty"
           action={!filtered && <Button to="/calculator" iconRight={ArrowRight} data-testid="history-empty-start">{t('dash.startCalc')}</Button>} />
       ) : (
         <>
           <ul className={`stagger space-y-3 transition-opacity ${loading ? 'opacity-60' : ''}`} data-testid="history-list">
-            {data.items.map((c) => (
+            {items.map((c) => (
               <li key={c.id} className="surface group flex items-center gap-3 rounded-[1.5rem] p-3 pr-2 transition-shadow hover:shadow-lift sm:gap-4 sm:p-4" data-testid={`history-item-${c.id}`}>
                 <Link to={`/items/${c.id}`} className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4" data-testid={`history-item-link-${c.id}`}>
                   <IconTile icon={getIcon(c.icon)} tone={ACTIVITY_TONE[c.activityType]} />
@@ -74,6 +87,12 @@ export default function HistoryPage() {
               </li>
             ))}
           </ul>
+          {more.hasMore && (
+            <div className="mt-5 flex flex-col items-center gap-2">
+              <p className="text-xs text-muted" data-testid="history-showing">{t('history.showing', { shown: items.length, n: data.count })}</p>
+              <Button variant="outline" size="sm" icon={ChevronDown} loading={more.loading} onClick={loadMore} data-testid="history-load-more">{t('history.loadMore')}</Button>
+            </div>
+          )}
           <div className="sticky bottom-24 mt-6 flex items-center justify-between rounded-[1.5rem] bg-ink px-5 py-4 text-white shadow-lift lg:bottom-4" data-testid="history-total">
             <div><p className="text-xs text-white/70">{t('history.total')} · {t('history.entries', { n: data.count })}</p><p className="text-lg font-extrabold" data-testid="history-total-kg">{formatKg(data.totalKg, lang)}</p></div>
             <Link to="/impact" className="inline-flex items-center gap-1 text-sm font-bold text-peach hover:underline" data-testid="history-see-impact">{t('common.seeDetail')}<ChevronRight className="h-4 w-4" aria-hidden /></Link>

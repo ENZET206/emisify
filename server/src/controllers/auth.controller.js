@@ -3,6 +3,7 @@ const { ok, AppError } = require('../utils/http');
 const { mailConfigured } = require('../services/mail.service');
 const authService = require('../services/auth.service');
 const v = require('../validators/auth.validator');
+const { todayKey, TZ } = require('../utils/time');
 const { signToken, cookieOptions, COOKIE_NAME, requireAuth } = require('../middleware/auth');
 
 function startSession(res, user, status = 200) {
@@ -13,9 +14,25 @@ function startSession(res, user, status = 200) {
 
 exports.register = async (req, res) => startSession(res, await authService.register(v.register.parse(req.body)), 201);
 exports.login = async (req, res) => startSession(res, await authService.login(v.login.parse(req.body)));
-exports.session = async (req, res, next) => {
-  if (!req.cookies[COOKIE_NAME]) return ok(res, { user: null });
-  return requireAuth(req, res, (err) => (err ? ok(res, { user: null }) : ok(res, { user: req.user }))).catch(next);
+// Runs the requireAuth middleware as a promise so the controller can decide what to do with its outcome.
+const authenticate = (req, res) => new Promise((resolve, reject) => {
+  requireAuth(req, res, (err) => (err ? reject(err) : resolve()));
+});
+
+// "Who am I?" for the frontend: never 401. No cookie / invalid / expired / revoked session => { user: null }.
+// Any other failure (e.g. the database is down) is a real server error and must stay a 500, not look like "logged out".
+exports.session = async (req, res) => {
+  const clock = { today: todayKey(), timezone: TZ };
+
+  if (!req.cookies?.[COOKIE_NAME]) return ok(res, { user: null, ...clock });
+
+  try {
+    await authenticate(req, res);
+  } catch (err) {
+    if (err instanceof AppError && err.status === 401) return ok(res, { user: null, ...clock });
+    throw err;
+  }
+  return ok(res, { user: req.user, ...clock });
 };
 exports.me = async (req, res) => ok(res, { user: req.user });
 exports.logout = async (req, res) => {
@@ -45,9 +62,10 @@ exports.googleCallback = async (req, res) => {
   return startSession(res, await authService.googleLogin(code, redirectUri));
 };
 
+// Responds immediately and identically for known/unknown emails; token + email work runs in the background.
 exports.forgotPassword = async (req, res) => {
   const { email, lang } = v.forgot.parse(req.body);
-  await authService.forgotPassword(email, lang);
+  setImmediate(() => authService.forgotPassword(email, lang).catch((e) => console.error('[auth] forgot-password failed:', e.message)));
   return ok(res, { sent: true });
 };
 

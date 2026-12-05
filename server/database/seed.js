@@ -63,6 +63,9 @@ async function seedReference() {
 }
 
 async function seedDemoUser() {
+  if (process.env.NODE_ENV === 'production' && process.env.SEED_DEMO !== 'true') {
+    return console.log('NODE_ENV=production: demo account skipped (set SEED_DEMO=true to create it).');
+  }
   const existing = await db.one('SELECT id FROM "User" WHERE email = $1', [DEMO_EMAIL]);
   if (existing) return console.log(`Demo user already exists (${DEMO_EMAIL}), skipping demo data.`);
   const user = await db.one(

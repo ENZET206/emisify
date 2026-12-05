@@ -8,13 +8,15 @@ export function ProtectedRoute({ children }) {
   const { t } = useLang();
   const location = useLocation();
   if (loading) return <div className="grid min-h-dvh place-items-center bg-soft"><Spinner label={t('common.loading')} /></div>;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!user) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
   return children;
 }
 
 export function GuestRoute({ children }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
   if (loading) return null;
-  if (user) return <Navigate to="/dashboard" replace />;
+  // Respect the page the user came from (e.g. after a session expired), otherwise go to the dashboard.
+  if (user) return <Navigate to={location.state?.from || '/dashboard'} replace />;
   return children;
 }

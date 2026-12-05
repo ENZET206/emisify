@@ -7,6 +7,12 @@ process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://test:test@l
 process.env.AUTH_SECRET = 'test-secret-'.padEnd(48, 'x');
 process.env.CLIENT_URL = 'http://localhost:5173';
 process.env.COOKIE_SECURE = 'false';
+// Keep the developer's real .env (SMTP, AI key, Google) out of the tests: no real e-mails or API calls are ever made.
+Object.assign(process.env, {
+  SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '',
+  AI_PROVIDER: 'demo', AI_API_KEY: '',
+  GOOGLE_CLIENT_ID: 'test-google-client-id', GOOGLE_CLIENT_SECRET: 'test-google-client-secret',
+});
 
 const ORIGIN = 'http://localhost:5173';
 
@@ -55,6 +61,13 @@ function createFakeDb() {
     [/^INSERT INTO "PasswordResetToken"/, ([id, userId, tokenHash, expiresAt]) => {
       resetTokens.set(id, { id, userId, tokenHash, expiresAt, usedAt: null, createdAt: new Date() });
       return [];
+    }],
+    // Atomic single-use claim of a reset token (mirrors the WHERE clause of the real query).
+    [/^UPDATE "PasswordResetToken" SET "usedAt" = NOW\(\) WHERE id = \$1 AND "usedAt" IS NULL AND "expiresAt" > NOW\(\) RETURNING id$/, ([id]) => {
+      const t = resetTokens.get(id);
+      if (!t || t.usedAt || t.expiresAt <= new Date()) return [];
+      t.usedAt = new Date();
+      return [{ id }];
     }],
     [/^UPDATE "PasswordResetToken" SET "usedAt" = NOW\(\) WHERE id = \$1$/, ([id]) => {
       const t = resetTokens.get(id);

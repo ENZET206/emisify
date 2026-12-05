@@ -1,14 +1,36 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api } from '../services/api';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { api, onUnauthorized } from '../services/api';
+import { setServerClock } from '../utils/format';
+import { useToast } from './ToastContext';
+import { useLang } from './LangContext';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(undefined);
+  const userRef = useRef(user);
+  userRef.current = user;
+  const nav = useNavigate();
+  const location = useLocation();
+  const locRef = useRef(location);
+  locRef.current = location;
+  const toast = useToast();
+  const { t } = useLang();
 
   useEffect(() => {
-    api.get('/auth/session').then((d) => setUser(d.user)).catch(() => setUser(null));
+    api.get('/auth/session').then((d) => { setServerClock(d); setUser(d.user); }).catch(() => setUser(null));
   }, []);
+
+  // Any 401 from a protected endpoint while logged in: clear the session once and send the user to /login.
+  useEffect(() => onUnauthorized(() => {
+    if (!userRef.current) return;
+    userRef.current = null;
+    setUser(null);
+    toast.info(t('auth.sessionExpired'));
+    const { pathname, search } = locRef.current;
+    nav('/login', { replace: true, state: { from: `${pathname}${search}` } });
+  }), [nav, toast, t]);
 
   const login = useCallback(async (body) => {
     const d = await api.post('/auth/login', body);
