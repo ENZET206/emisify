@@ -4,6 +4,7 @@ dist/
 !.env.example
 *.log
 .DS_Store
+.pytest_cache/
 
 server/database/emisify_full.sql
 server/database/emisify.backup
