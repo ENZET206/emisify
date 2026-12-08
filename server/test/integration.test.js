@@ -46,7 +46,7 @@ describe('integrasi: Express + PostgreSQL nyata', { skip }, () => {
     // Must be set before src/config/env.js is loaded. The developer's real .env is never used for these.
     Object.assign(process.env, {
       DATABASE_URL: url, AUTH_SECRET: 'integration-secret-'.padEnd(48, 'x'), CLIENT_URL: ORIGIN, COOKIE_SECURE: 'false',
-      SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '', AI_PROVIDER: 'demo', AI_API_KEY: '', AI_MODEL: '',
+      SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '', AI_PROVIDER: 'gemini', AI_API_KEY: '', AI_MODEL: '', AI_BASE_URL: '',
       GOOGLE_CLIENT_ID: 'test-google-client-id', GOOGLE_CLIENT_SECRET: 'test-google-client-secret',
     });
     const app = require('../src/app');
@@ -139,13 +139,79 @@ describe('integrasi: Express + PostgreSQL nyata', { skip }, () => {
     assert.equal((await call('GET', '/progress')).status, 200);
   });
 
-  test('Tanya AI (mode demo): status, chat SSE, riwayat, hapus riwayat', async () => {
-    assert.equal((await call('GET', '/ai/status')).data.data.mode, 'demo');
+  test('hasil tersimpan sama dengan preview dan dapat diambil kembali', async () => {
+    const today = (await call('GET', '/activities/categories')).data.data.today;
+    const body = { activity: 'ac', subType: 'non_inverter', inputs: { pk: '1', units: 1, hoursPerDay: 8, days: 30, activityDate: today } };
+    const preview = (await call('POST', '/calculations/preview', body)).data.data;
+    assert.equal(preview.resultKg, 167.04);
+    const created = (await call('POST', '/calculations', body)).data.data;
+    const row = await db.one('SELECT * FROM "Calculation" WHERE id = $1', [created.id]);
+    assert.equal(row.resultKg, 167.04);
+    assert.equal(row.factorValue, 0.87);
+    assert.equal(row.factorUnit, 'kg CO2e/kWh');
+    assert.equal(row.factorStatus, 'ESTIMATE');
+    const fetched = (await call('GET', `/calculations/${created.id}`)).data.data;
+    assert.equal(fetched.resultKg, 167.04);
+    assert.deepEqual(fetched.breakdown, preview.breakdown);
+    assert.ok(fetched.breakdown.assumptions.length > 0);
+  });
+
+  test('catatan lama berfaktor DEMO bisa dihitung ulang, tidak diubah tanpa --apply', async () => {
+    const { recalculateLegacy } = require('../src/services/calculation.service');
+    const today = (await call('GET', '/activities/categories')).data.data.today;
+    const body = { activity: 'transport', subType: 'private', inputs: { vehicle: 'motor', fuel: 'pertalite', distanceKm: 100, frequency: 'once', activityDate: today } };
+    const { id } = (await call('POST', '/calculations', body)).data.data;
+    await db.query(`UPDATE "Calculation" SET "factorStatus" = 'DEMO', "factorValue" = 0.0578, "resultKg" = 5.78 WHERE id = $1`, [id]);
+    const read = () => db.one('SELECT "resultKg", "factorStatus" FROM "Calculation" WHERE id = $1', [id]);
+
+    const dry = await recalculateLegacy();
+    assert.ok(dry.changed.some((c) => c.id === id && c.newKg === 5.72));
+    assert.deepEqual(await read(), { resultKg: 5.78, factorStatus: 'DEMO' });
+
+    await recalculateLegacy({ apply: true });
+    assert.deepEqual(await read(), { resultKg: 5.72, factorStatus: 'ESTIMATE' });
+    await call('DELETE', `/calculations/${id}`);
+  });
+
+  test('Tanya AI tanpa konfigurasi: status tidak aktif dan error jelas, tanpa jawaban pengganti', async () => {
+    const status = (await call('GET', '/ai/status')).data.data;
+    assert.equal(status.mode, 'unavailable');
+    assert.equal(status.reason, 'not_configured');
     const chat = await call('POST', '/ai/chat', { message: 'Bagaimana cara hemat listrik AC?', lang: 'id' });
-    assert.equal(chat.status, 200);
-    assert.ok(String(chat.data).includes('"type":"done"'));
-    assert.ok((await call('GET', '/ai/history')).data.data.messages.length >= 2);
-    assert.equal((await call('DELETE', '/ai/history')).status, 200);
+    assert.ok(String(chat.data).includes('"code":"not_configured"'));
+    assert.ok(!String(chat.data).includes('"type":"delta"'));
+    assert.equal((await call('GET', '/ai/history')).data.data.messages.length, 0);
+    assert.equal((await call('POST', '/ai/recommendations', { lang: 'id' })).status, 503);
+  });
+
+  test('Tanya AI dengan Gemini tiruan: data asli dari PostgreSQL, riwayat tersimpan', async () => {
+    const env = require('../src/config/env');
+    const ai = require('../src/services/ai/ai.service');
+    const { fakeGemini } = require('./helpers/fake-gemini');
+    Object.assign(env.ai, { apiKey: 'kunci-uji-integrasi', model: 'model-uji' });
+    ai.resetHealth();
+    const gemini = fakeGemini();
+    try {
+      assert.equal((await call('GET', '/ai/status')).data.data.mode, 'live');
+      gemini.reply = ['Sumber terbesarmu adalah AC.'];
+      const chat = await call('POST', '/ai/chat', { message: 'Apa sumber terbesar saya?', lang: 'id' });
+      assert.ok(String(chat.data).includes('"type":"done"'));
+      assert.ok(gemini.lastSystem().includes('"topSource":"AC"'));
+      assert.deepEqual((await call('GET', '/ai/history')).data.data.messages.map((m) => m.mode), ['user', 'live']);
+
+      gemini.reply = [JSON.stringify({ items: [{ activityType: 'AC', title: 'Atur AC', reason: 'AC terbesar', steps: ['Pakai timer'] }] })];
+      const recs = await call('POST', '/ai/recommendations', { lang: 'id' });
+      assert.equal(recs.status, 200);
+      assert.equal(recs.data.data.basis.topSource, 'AC');
+
+      await db.query(`INSERT INTO "AiMessage" (id, "userId", role, content, mode) SELECT $1, id, 'assistant', 'jawaban lama', 'demo' FROM "User" WHERE email = $2`, [db.newId(), email]);
+      assert.ok(!(await call('GET', '/ai/history')).data.data.messages.some((m) => m.mode === 'demo'));
+      assert.equal((await call('DELETE', '/ai/history')).status, 200);
+    } finally {
+      gemini.restore();
+      Object.assign(env.ai, { apiKey: '', model: '' });
+      ai.resetHealth();
+    }
   });
 
   test('profil, target, ganti password mempertahankan sesi', async () => {

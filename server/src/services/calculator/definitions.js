@@ -39,6 +39,7 @@ const DEVICES = {
 };
 
 const AC_PK_WATT = { '0.5': 400, '0.75': 600, '1': 800, '1.5': 1200, '2': 1600 };
+// PLN non subsidised household tariffs (Rp/kWh), unchanged for Q4 2026. Review every quarter.
 const TARIFFS = { r1_900: 1352, r1_1300: 1444.7, r1_3500: 1699.53 };
 
 const ACTIVITY_TYPES = [
@@ -128,7 +129,7 @@ const ACTIVITY_TYPES = [
               { value: 'r1_1300', label: t('R-1 1.300–2.200 VA (Rp1.444,70/kWh)', 'R-1 1,300–2,200 VA (IDR 1,444.70/kWh)') },
               { value: 'r1_3500', label: t('R-2/R-3 ≥3.500 VA (Rp1.699,53/kWh)', 'R-2/R-3 ≥3,500 VA (IDR 1,699.53/kWh)') },
             ],
-            helper: t('Tarif asumsi, belum termasuk pajak/biaya admin.', 'Assumed tariff, excluding tax/admin fees.'),
+            helper: t('Tarif nonsubsidi Oktober sampai Desember 2026, belum termasuk pajak/biaya admin. Pelanggan subsidi sebaiknya memakai metode kWh.', 'Non subsidised tariff for October to December 2026, excluding tax/admin fees. Subsidised customers should use the kWh method.'),
           },
           {
             name: 'period', kind: 'select', label: t('Periode tagihan', 'Bill period'), required: true, default: 'month',

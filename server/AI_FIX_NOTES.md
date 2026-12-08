@@ -1,40 +1,21 @@
-# Emisify Backend – Perbaikan AI OpenAI
+# Emisify Backend: Konfigurasi AI (Google Gemini)
 
-## File yang diubah
-- `src/config/env.js`
-  - Memuat `.env` dari direktori backend secara konsisten, tidak bergantung pada current working directory.
-  - Menghapus whitespace di awal/akhir `AI_API_KEY`, `AI_MODEL`, dan `AI_BASE_URL`.
-- `src/services/ai/ai.service.js`
-  - Tidak lagi mengirim jawaban Demo secara diam-diam ketika provider live gagal.
-  - Jika OpenAI gagal, SSE mengirim event `error` dengan kode `provider_failed` atau `stream_interrupted`.
-  - Demo tetap digunakan jika provider live memang tidak dikonfigurasi.
-- `src/services/ai/providers/live.providers.js`
-  - Penanganan SSE diperkuat untuk LF/CRLF dan event terakhir.
-  - Respons HTTP gagal dari OpenAI dibaca untuk menghasilkan diagnostik yang lebih jelas di log server.
+Catatan lama tentang OpenAI dan mode demo sudah tidak berlaku. Mode demo sudah dihapus.
 
-## Cara memasang
-1. Cadangkan folder backend yang sedang digunakan.
-2. Ekstrak ZIP ini ke folder backend Emisify (jangan menimpa `.env` milik server).
-3. Pastikan `.env` berada di folder `server`, sejajar dengan `package.json`.
-4. Atur konfigurasi berikut dengan API Key BARU yang valid:
+## Konfigurasi `server/.env`
 
-   ```env
-   AI_PROVIDER=openai
-   AI_MODEL=gpt-4o-mini
-   AI_BASE_URL=https://api.openai.com/v1
-   AI_API_KEY=ISI_DENGAN_API_KEY_BARU
-   ```
+```env
+AI_PROVIDER=gemini
+AI_MODEL=gemini-3.5-flash-lite
+AI_API_KEY=ISI_KUNCI_ANDA
+AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+```
 
-5. Jangan mengirim atau mengunggah `.env`, API Key, maupun `node_modules`.
-6. Jalankan dari folder backend:
+Jalankan `yarn check:ai` untuk memastikan kunci dan model bekerja.
 
-   ```bash
-   npm install
-   npm start
-   ```
+## Perilaku
 
-7. Periksa `GET /api/ai/status` setelah server hidup. Dengan konfigurasi live yang terbaca, hasil status seharusnya menunjukkan `mode: "live"` dan `provider: "openai"`.
-8. Login ke Emisify, lalu kirim pertanyaan melalui fitur Tanya AI. Jika provider gagal, backend sekarang mengirim error dan tidak menyamarkannya sebagai jawaban Demo.
-
-## Batas verifikasi
-Pengujian lokal yang dijalankan pada paket ini: 63 lulus, 0 gagal. Suite integrasi PostgreSQL dilewati karena membutuhkan database uji khusus. Koneksi OpenAI live belum dapat dibuktikan tanpa API Key baru yang valid dan pengujian pada lingkungan server Emisify.
+* `GET /api/ai/status`: `mode` bernilai `live` hanya jika provider baru saja menjawab pemeriksaan, selain itu `unavailable` disertai `reason`.
+* `POST /api/ai/chat` (SSE): jika gagal, event `error` berisi `message`, `code`, dan `detail`. Tidak ada jawaban pengganti dan jawaban yang tidak utuh tidak disimpan.
+* `POST /api/ai/recommendations` dengan body `{ "lang": "id" }`: rekomendasi dari Gemini berdasarkan perhitungan 30 hari terakhir.
+* Data yang dikirim ke provider: ringkasan dan 5 aktivitas terbesar pengguna. Nama dan email akun tidak dikirim.

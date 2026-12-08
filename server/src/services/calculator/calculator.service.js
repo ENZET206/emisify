@@ -1,5 +1,5 @@
 const { bySlug, DEVICES, AC_PK_WATT, TARIFFS } = require('./definitions');
-const { todayKey, dayKeyToDate, addDaysKey } = require('../../utils/time');
+const { todayKey, dayKeyToDate, dateToDayKey, addDaysKey } = require('../../utils/time');
 const { AppError } = require('../../utils/http');
 
 const TREE_KG_PER_YEAR = 21;
@@ -10,8 +10,9 @@ const isVisible = (field, values) => !field.showIf || field.showIf.in.includes(v
 const optionAllowed = (opt, values) => !opt.onlyIf || opt.onlyIf.in.includes(values[opt.onlyIf.field]);
 
 function getDefinition(slug, subKey) {
-  const activity = bySlug[slug];
-  const sub = activity && activity.subTypes[subKey];
+  // Object.hasOwn: names such as "constructor" must be rejected, not resolved from Object.prototype.
+  const activity = Object.hasOwn(bySlug, slug) ? bySlug[slug] : null;
+  const sub = activity && Object.hasOwn(activity.subTypes, subKey) ? activity.subTypes[subKey] : null;
   if (!sub) throw new AppError(400, 'INVALID_ACTIVITY', 'Jenis aktivitas atau kategori tidak dikenal');
   return { activity, sub };
 }
@@ -54,7 +55,9 @@ function validateInputs(fields, raw) {
     } else if (f.kind === 'date') {
       const s = String(rawVal);
       const today = todayKey();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || Number.isNaN(dayKeyToDate(s).getTime())) errors[f.name] = { code: 'date' };
+      // The round trip rejects days that don't exist (2026-02-31 would silently become 3 March).
+      const parsed = /^\d{4}-\d{2}-\d{2}$/.test(s) ? dayKeyToDate(s) : null;
+      if (!parsed || Number.isNaN(parsed.getTime()) || dateToDayKey(parsed) !== s) errors[f.name] = { code: 'date' };
       else if (s > today) errors[f.name] = { code: 'future' };
       else if (s < addDaysKey(today, -730)) errors[f.name] = { code: 'tooOld' };
       else values[f.name] = s;
@@ -66,9 +69,14 @@ function validateInputs(fields, raw) {
 
 const optLabel = (fields, name, value) => fields.find((f) => f.name === name)?.options.find((o) => o.value === value)?.label;
 
-function factorOrFail(factors, key) {
+// A factor is used only if it exists, is current, and has the unit the formula expects. No substitute values.
+function factorOrFail(factors, key, inputUnit) {
   const f = factors[key];
   if (!f) throw new AppError(500, 'FACTOR_MISSING', `Faktor emisi ${key} belum tersedia. Jalankan seed database.`);
+  if (f.status === 'DEMO') throw new AppError(500, 'FACTOR_OUTDATED', `Faktor emisi ${key} masih data lama berstatus DEMO. Jalankan seed database.`);
+  if (f.inputUnit !== inputUnit || (f.outputUnit && f.outputUnit !== 'kg CO2e') || !Number.isFinite(f.value) || f.value < 0) {
+    throw new AppError(500, 'FACTOR_INVALID', `Faktor emisi ${key} tidak valid (nilai atau satuan salah).`);
+  }
   return f;
 }
 
@@ -110,14 +118,14 @@ function computeTransport(subKey, v, fields, factors) {
       lines.push({ key: 'count', label: t('Jumlah periode', 'Periods'), value: v.count, unit: v.frequency === 'weekly' ? t('minggu', 'weeks') : t('hari', 'days') });
     }
   }
-  const factor = factorOrFail(factors, key);
+  const factor = factorOrFail(factors, key, 'km');
   const km = v.distanceKm * multiplier;
   lines.push({ key: 'totalKm', label: t('Total jarak', 'Total distance'), value: round(km, 2), unit: t('km', 'km') });
   return { factor, quantity: km, unit: 'km', resultKg: km * factor.value, periodDays, itemName, lines, extraFactors: [] };
 }
 
 function computeElectricity(subKey, v, fields, factors) {
-  const factor = factorOrFail(factors, 'electricity.grid');
+  const factor = factorOrFail(factors, 'electricity.grid', 'kWh');
   const periodDays = { day: 1, week: 7, month: 30 }[v.period];
   const lines = [];
   let kwh = v.kwh;
@@ -137,7 +145,7 @@ function computeElectricity(subKey, v, fields, factors) {
 }
 
 function computeAc(subKey, v, fields, factors) {
-  const factor = factorOrFail(factors, 'ac.grid');
+  const factor = factorOrFail(factors, 'ac.grid', 'kWh');
   const efficiency = subKey === 'inverter' ? 0.7 : 1;
   const watt = AC_PK_WATT[v.pk] * efficiency;
   const kwh = (watt * v.units * v.hoursPerDay * v.days) / 1000;
@@ -155,7 +163,7 @@ function computeAc(subKey, v, fields, factors) {
 }
 
 function computeElectronics(subKey, v, fields, factors) {
-  const factor = factorOrFail(factors, 'electronics.grid');
+  const factor = factorOrFail(factors, 'electronics.grid', 'kWh');
   const device = DEVICES[subKey];
   const hours = v.condition === 'unused' ? 0 : v.hoursPerDay;
   const kwh = (v.watt * hours * v.days) / 1000;
@@ -171,7 +179,7 @@ function computeElectronics(subKey, v, fields, factors) {
   const extraFactors = [];
   let embodiedKg = 0;
   if (subKey !== 'other') {
-    const emb = factorOrFail(factors, `electronics.embodied.${subKey}`);
+    const emb = factorOrFail(factors, `electronics.embodied.${subKey}`, 'unit');
     const years = Number(v.lifespanYears);
     embodiedKg = (emb.value / (years * 365)) * v.days;
     extraFactors.push(emb);
@@ -183,6 +191,35 @@ function computeElectronics(subKey, v, fields, factors) {
 }
 
 const COMPUTERS = { TRANSPORT: computeTransport, ELECTRICITY: computeElectricity, AC: computeAc, ELECTRONICS: computeElectronics };
+
+// Plain language assumptions behind one result, shown with the factor sources ("Lihat Asumsi").
+function assumptionsFor(type, subKey, values) {
+  const list = [];
+  if (type === 'TRANSPORT') {
+    if (subKey === 'private') list.push(t('Emisi dihitung per kendaraan, tidak dibagi jumlah penumpang.', 'Emissions are per vehicle, not divided by passengers.'));
+    if (subKey === 'public' || subKey === 'air') list.push(t('Emisi dihitung untuk satu penumpang.', 'Emissions are for one passenger.'));
+    if (subKey === 'air') list.push(t('Jarak yang diisi dianggap jarak sekali jalan.', 'The distance entered is treated as one way.'));
+    if (subKey === 'private' || values.mode === 'ojek') {
+      list.push(t('Konsumsi energi kendaraan memakai rata-rata (belum terverifikasi), lihat catatan faktor.', 'Vehicle energy use is an assumed average (unverified), see the factor notes.'));
+    }
+    if (values.mode === 'bus' || values.mode === 'train' || subKey === 'air') {
+      list.push(t('Faktor dari Inggris (DESNZ 2026) dipakai sebagai pendekatan, bukan data Indonesia.', 'A United Kingdom factor (DESNZ 2026) is used as a proxy, not Indonesian data.'));
+    }
+  }
+  if (type === 'ELECTRICITY' && subKey === 'bill') {
+    list.push(t('kWh diperkirakan dari nominal dibagi tarif PLN. Pajak, biaya admin, dan subsidi tidak dipisahkan.', 'kWh is estimated as amount divided by the PLN tariff. Tax, admin fees and subsidies are not separated.'));
+  }
+  if (type === 'AC') {
+    list.push(t(`Daya rata-rata ${values.pk.replace('.', ',')} PK dianggap ${AC_PK_WATT[values.pk]} W (belum terverifikasi).`, `Average power of ${values.pk} HP is assumed to be ${AC_PK_WATT[values.pk]} W (unverified).`));
+    if (subKey === 'inverter') list.push(t('AC inverter dianggap 30% lebih hemat (belum terverifikasi).', 'Inverter AC is assumed to be 30% more efficient (unverified).'));
+  }
+  if (type === 'ELECTRONICS') {
+    list.push(t('Daya rata-rata adalah angka yang diisi pengguna.', 'Average power is the number entered by the user.'));
+    if (subKey !== 'other') list.push(t('Jejak produksi (belum terverifikasi) dibagi rata selama masa pakai.', 'Manufacturing footprint (unverified) is spread evenly over the lifespan.'));
+  }
+  list.push(t(`Kesetaraan pohon memakai ${TREE_KG_PER_YEAR} kg CO2 per pohon per tahun (belum terverifikasi).`, `Tree equivalence uses ${TREE_KG_PER_YEAR} kg CO2 per tree per year (unverified).`));
+  return list;
+}
 
 const factorSnapshot = (f) => ({ key: f.key, value: f.value, inputUnit: f.inputUnit, outputUnit: f.outputUnit, status: f.status, source: f.source, year: f.year, name: f.name, notes: f.notes });
 
@@ -201,7 +238,11 @@ function calculate(slug, subKey, rawInputs, factors) {
     quantity: round(r.quantity, 4),
     unit: r.unit,
     factor: r.factor,
-    breakdown: { lines: r.lines, factors: [r.factor, ...r.extraFactors].map(factorSnapshot) },
+    breakdown: {
+      lines: r.lines,
+      factors: [r.factor, ...r.extraFactors].map(factorSnapshot),
+      assumptions: assumptionsFor(activity.type, subKey, values),
+    },
     periodDays: r.periodDays,
     resultKg,
     activityDate: values.activityDate,

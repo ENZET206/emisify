@@ -7,14 +7,14 @@ const L = {
     head: ['Tanggal', 'Kategori', 'Aktivitas/Barang', 'Jumlah', 'Satuan', 'Faktor emisi', 'Status faktor', 'Periode (hari)', 'Emisi (kg CO2e)'],
     act: { TRANSPORT: 'Transportasi', ELECTRICITY: 'Listrik', AC: 'AC', ELECTRONICS: 'Elektronik' },
     title: 'Laporan Riwayat Emisi Karbon', user: 'Nama', made: 'Dibuat', filter: 'Filter', total: 'Total emisi', count: 'Jumlah catatan',
-    note: 'Catatan: angka adalah ESTIMASI berbasis faktor emisi DEMO/ESTIMASI Emisify (mis. grid listrik ~0,87 kg CO2e/kWh), bukan data resmi.',
+    note: 'Catatan: angka adalah ESTIMASI. Sumber faktor emisi dan asumsi tiap catatan dapat dilihat di aplikasi. Bukan hasil inventarisasi resmi.',
     all: 'Semua', empty: 'Tidak ada data untuk filter ini.',
   },
   en: {
     head: ['Date', 'Category', 'Activity/Item', 'Quantity', 'Unit', 'Emission factor', 'Factor status', 'Period (days)', 'Emissions (kg CO2e)'],
     act: { TRANSPORT: 'Transport', ELECTRICITY: 'Electricity', AC: 'AC', ELECTRONICS: 'Electronics' },
     title: 'Carbon Emission History Report', user: 'Name', made: 'Generated', filter: 'Filter', total: 'Total emissions', count: 'Records',
-    note: 'Note: figures are ESTIMATES based on Emisify DEMO/ESTIMATE emission factors (e.g. grid ~0.87 kg CO2e/kWh), not official data.',
+    note: 'Note: figures are ESTIMATES. Emission factor sources and assumptions for each record are shown in the app. Not an official inventory.',
     all: 'All', empty: 'No data for this filter.',
   },
 };

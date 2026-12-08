@@ -8,6 +8,13 @@ function required(name) {
   return v;
 }
 
+const AI_BASE_URLS = {
+  gemini: 'https://generativelanguage.googleapis.com/v1beta',
+  openai: 'https://api.openai.com/v1',
+  openrouter: 'https://openrouter.ai/api/v1',
+};
+const aiProvider = (process.env.AI_PROVIDER || 'gemini').trim().toLowerCase();
+
 const env = {
   port: Number(process.env.PORT || 4000),
   databaseUrl: required('DATABASE_URL'),
@@ -31,10 +38,10 @@ const env = {
   },
   resetTokenMinutes: Number(process.env.RESET_TOKEN_MINUTES || 60),
   ai: {
-    provider: (process.env.AI_PROVIDER || 'demo').toLowerCase(),
+    provider: aiProvider,
     apiKey: (process.env.AI_API_KEY || '').trim(),
     model: (process.env.AI_MODEL || '').trim(),
-    baseUrl: (process.env.AI_BASE_URL || 'https://api.openai.com/v1').trim(),
+    baseUrl: (process.env.AI_BASE_URL || '').trim() || AI_BASE_URLS[aiProvider] || '',
     bridgeUrl: process.env.AI_BRIDGE_URL || '',
     bridgeToken: process.env.AI_BRIDGE_TOKEN || '',
   },

@@ -9,11 +9,13 @@ Isi folder:
 |---|---|
 | `schema.sql` | Struktur 11 tabel + tipe ENUM + relasi + index (`CREATE TABLE IF NOT EXISTS`, aman dijalankan ulang) |
 | `init.js` | Menjalankan `schema.sql` ke database di `DATABASE_URL` |
-| `seed.js` | Mengisi data referensi (21 faktor emisi, 8 rekomendasi, 6 tantangan hijau, 5 reward) + 1 akun demo |
+| `seed.js` | Mengisi data referensi (21 faktor emisi, 8 rekomendasi, 6 tantangan hijau, 5 reward). Tidak membuat akun atau riwayat |
+| `recalculate-legacy.js` | Menghitung ulang riwayat lama yang memakai faktor berstatus DEMO (`yarn db:recalculate`) |
+| `check-ai.js` | Memeriksa koneksi Gemini dari `.env` (`yarn check:ai`) |
 | `data/` | Isi data referensi untuk seed |
 | `emisify_schema_only.sql` | Dump struktur lama (pg_dump). Tidak dipakai aplikasi; acuan struktur sekarang adalah `schema.sql` |
 
-Kompatibel PostgreSQL 13 ke atas. Akun demo: `demo@emisify.id` / `Emisify123`.
+Kompatibel PostgreSQL 13 ke atas.
 
 Koneksi ke database ada di `server/src/config/db.js` (`query`, `one`, `transaction`).
 
@@ -31,11 +33,30 @@ Koneksi ke database ada di `server/src/config/db.js` (`query`, `one`, `transacti
    ```bash
    cd server
    yarn db:init    # menjalankan schema.sql
-   yarn seed       # data referensi + akun demo
+   yarn seed       # data referensi
    yarn dev
    ```
 
 Database lama yang dulu dibuat dengan Prisma tetap bisa dipakai apa adanya; strukturnya sama. Tabel `_prisma_migrations` di dalamnya hanya sisa lama dan tidak dipakai lagi.
+
+## Memperbarui database lama
+
+Cadangkan database lebih dulu, lalu:
+
+```bash
+yarn db:init
+yarn seed                    # wajib: tanpa ini kalkulator menolak faktor lama (FACTOR_OUTDATED)
+yarn db:recalculate          # lihat dulu perubahannya
+yarn db:recalculate --apply  # simpan
+```
+
+Seed versi lama membuat akun `demo@emisify.id` dengan riwayat rekaan. Akun itu tidak dihapus otomatis. Jika tidak dipakai, hapus (seluruh datanya ikut terhapus):
+
+```sql
+DELETE FROM "User" WHERE email = 'demo@emisify.id';
+```
+
+File `emisify_full.sql` dan `emisify.backup` dibuat oleh versi lama (memuat akun demo; faktornya data lama). Jangan dipakai untuk produksi.
 
 ## Relasi (ON DELETE)
 

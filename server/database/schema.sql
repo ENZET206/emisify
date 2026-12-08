@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS "EmissionFactor" (
     "value"        DOUBLE PRECISION NOT NULL,
     "source"       TEXT NOT NULL,
     "year"         INTEGER,
-    "status"       "FactorStatus" NOT NULL DEFAULT 'DEMO',
+    "status"       "FactorStatus" NOT NULL DEFAULT 'ESTIMATE', -- nilai DEMO di tipe ini hanya untuk membaca data lama
     "notes"        TEXT,
     "updatedAt"    TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

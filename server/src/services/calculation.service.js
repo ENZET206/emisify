@@ -153,10 +153,35 @@ async function update(userId, id, body) {
   return serialize(c);
 }
 
+// Rows saved by the old version, calculated with a factor that was marked DEMO (main factor or manufacturing factor).
+const LEGACY_WHERE = `"factorStatus" = 'DEMO' OR breakdown @> '{"factors":[{"status":"DEMO"}]}'`;
+
+// Recalculates those rows from the inputs the user saved, with the current factors. Nothing is written unless `apply`.
+// A row that can't be recalculated (e.g. its date is now outside the allowed range) is left untouched and reported.
+async function recalculateLegacy({ apply = false } = {}) {
+  cache = { at: 0, map: null };
+  const factors = await loadFactors();
+  const rows = await db.query(`SELECT * FROM "Calculation" WHERE ${LEGACY_WHERE} ORDER BY "createdAt" ASC`);
+  const report = { found: rows.length, changed: [], skipped: [] };
+  const sets = DATA_COLUMNS.map((c, i) => `"${c}" = $${i + 2}`).join(', ');
+  for (const row of rows) {
+    try {
+      const r = calculate(byType[row.activityType].slug, row.subType, row.inputs, factors);
+      report.changed.push({ id: row.id, oldKg: row.resultKg, newKg: r.resultKg });
+      if (apply) {
+        await db.query(`UPDATE "Calculation" SET ${sets}, "updatedAt" = NOW() WHERE id = $1`, [row.id, ...dataValues(toData(r))]);
+      }
+    } catch (e) {
+      report.skipped.push({ id: row.id, reason: e.details ? JSON.stringify(e.details.fields) : e.message });
+    }
+  }
+  return report;
+}
+
 async function remove(userId, id) {
   const existing = await findOwned(userId, id);
   await db.query('DELETE FROM "Calculation" WHERE id = $1', [existing.id]);
   return { id };
 }
 
-module.exports = { preview, create, list, get, update, remove, serialize, rangeWhere, loadFactors };
+module.exports = { preview, create, list, get, update, remove, serialize, rangeWhere, loadFactors, recalculateLegacy };

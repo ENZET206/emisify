@@ -45,30 +45,30 @@ describe('listrik', () => {
 });
 
 describe('transportasi', () => {
-  test('motor bensin 10 km/hari selama 5 hari = 50 km × 0,0578', () => {
+  test('motor bensin 10 km/hari selama 5 hari = 50 km × 0,0572', () => {
     const r = calc('transport', 'private', { vehicle: 'motor', fuel: 'pertalite', distanceKm: 10, frequency: 'daily', count: 5 });
     assert.equal(r.quantity, 50);
-    assert.equal(r.resultKg, 2.89);
+    assert.equal(r.resultKg, 2.86);
     assert.equal(r.periodDays, 5);
   });
 
-  test('mobil bensin 100 km/minggu selama 2 minggu = 200 km × 0,1925, periode 14 hari', () => {
+  test('mobil bensin 100 km/minggu selama 2 minggu = 200 km × 0,1906, periode 14 hari', () => {
     const r = calc('transport', 'private', { vehicle: 'car', fuel: 'pertamax', distanceKm: 100, frequency: 'weekly', count: 2 });
-    assert.equal(r.resultKg, 38.5);
+    assert.equal(r.resultKg, 38.12);
     assert.equal(r.periodDays, 14);
   });
 
   test('sekali jalan tidak memakai jumlah periode', () => {
     const r = calc('transport', 'public', { mode: 'bus', distanceKm: 20, frequency: 'once', count: 99 });
-    assert.equal(r.resultKg, 2); // 20 × 0,1
+    assert.equal(r.resultKg, 2.03); // 20 × 0,10151
     assert.equal(r.inputs.count, undefined);
   });
 
   test('pesawat pulang-pergi dihitung 2× jarak', () => {
     const pp = calc('transport', 'air', { distanceKm: 900, roundTrip: 'yes' });
     const oneWay = calc('transport', 'air', { distanceKm: 900, roundTrip: 'no' });
-    assert.equal(pp.resultKg, 459); // 1800 × 0,255
-    assert.equal(oneWay.resultKg, 229.5);
+    assert.equal(pp.resultKg, 412.704); // 1800 × 0,22928
+    assert.equal(oneWay.resultKg, 206.352);
   });
 
   test('sepeda / jalan kaki = 0 emisi', () => {
@@ -181,4 +181,85 @@ test('hasil menyimpan snapshot faktor untuk audit', () => {
   assert.equal(f.value, 0.87);
   assert.equal(f.status, 'ESTIMATE');
   assert.ok(f.source);
+});
+
+describe('validasi faktor, satuan, dan input yang dulu lolos', () => {
+  const withFactor = (key, changes) => ({ ...FACTORS, [key]: { ...FACTORS[key], ...changes } });
+  const kwhInput = { kwh: 10, period: 'day' };
+
+  test('tanggal yang tidak ada di kalender ditolak (31 Februari)', () => {
+    const year = Number(today.slice(0, 4)) - 1;
+    assertFieldError(() => calc('electricity', 'kwh', { ...kwhInput, activityDate: `${year}-02-31` }), 'activityDate', 'date');
+  });
+
+  test('nama bawaan JavaScript dijawab 400, bukan error 500', () => {
+    for (const [slug, sub] of [['constructor', 'x'], ['transport', 'constructor'], ['electricity', '__proto__']]) {
+      assert.throws(() => calc(slug, sub, {}), (e) => e.status === 400 && e.code === 'INVALID_ACTIVITY');
+    }
+  });
+
+  test('faktor lama berstatus DEMO tidak dipakai', () => {
+    assert.throws(() => calc('electricity', 'kwh', kwhInput, withFactor('electricity.grid', { status: 'DEMO' })), (e) => e.code === 'FACTOR_OUTDATED');
+  });
+
+  test('satuan atau nilai faktor yang salah ditolak', () => {
+    for (const bad of [{ inputUnit: 'km' }, { outputUnit: 't CO2e' }, { value: -1 }, { value: NaN }]) {
+      assert.throws(() => calc('electricity', 'kwh', kwhInput, withFactor('electricity.grid', bad)), (e) => e.code === 'FACTOR_INVALID');
+    }
+  });
+
+  test('semua faktor punya satuan, sumber berpenanda, dan tidak ada yang berstatus DEMO', () => {
+    for (const f of factorList) {
+      assert.ok(['km', 'kWh', 'unit'].includes(f.inputUnit), f.key);
+      assert.match(f.source, /^\[(Sumber|Turunan|Pendekatan|BELUM TERVERIFIKASI)\]/, f.key);
+      assert.equal(f.status, 'ESTIMATE', f.key);
+      assert.ok(f.value >= 0 && f.notes, f.key);
+    }
+  });
+
+  test('faktor bahan bakar = nilai kalor × faktor IPCC ÷ konsumsi', () => {
+    assert.equal(FACTORS['transport.motor.gasoline'].value, Math.round(((33e-6 * 69300) / 40) * 1e4) / 1e4);
+    assert.equal(FACTORS['transport.car.diesel'].value, Math.round(((36e-6 * 74100) / 14) * 1e4) / 1e4);
+  });
+
+  test('hasil menyertakan asumsi dan sumber untuk "Lihat Asumsi"', () => {
+    const r = calc('ac', 'inverter', { pk: '1', units: 1, hoursPerDay: 8, days: 30 });
+    const text = r.breakdown.assumptions.map((a) => a.id).join(' ');
+    assert.match(text, /800 W/);
+    assert.match(text, /inverter/);
+    assert.ok(r.breakdown.assumptions.every((a) => a.id && a.en));
+    assert.ok(r.breakdown.factors.every((f) => f.source && f.notes));
+  });
+
+  test('asumsi transportasi sesuai modanya', () => {
+    const text = (sub, input) => calc('transport', sub, input).breakdown.assumptions.map((a) => a.id).join(' ');
+    const motor = text('private', { vehicle: 'motor', fuel: 'pertalite', distanceKm: 5, frequency: 'once' });
+    assert.match(motor, /Konsumsi energi/);
+    assert.doesNotMatch(motor, /DESNZ/);
+    const flight = text('air', { distanceKm: 500, roundTrip: 'no' });
+    assert.match(flight, /DESNZ/);
+    assert.doesNotMatch(flight, /Konsumsi energi/);
+  });
+
+  test('input sama menghasilkan angka sama (dapat diuji ulang)', () => {
+    const run = () => calc('transport', 'private', { vehicle: 'car', fuel: 'diesel', distanceKm: 37.5, frequency: 'weekly', count: 3 });
+    assert.deepEqual(run(), run());
+    assert.equal(run().resultKg, Math.round(37.5 * 3 * 0.1905 * 1000) / 1000);
+  });
+});
+
+describe('angka rekomendasi cocok dengan asumsi yang ditulis', () => {
+  const { recommendations, challenges } = require('../database/data/content');
+  const bySlug = Object.fromEntries(recommendations.map((r) => [r.slug, r]));
+
+  test('contoh hitungan tangan', () => {
+    assert.equal(bySlug['atur-suhu-ac'].reductionKgPerMonth, 16.7); // 10% × 192 kWh × 0,87
+    assert.equal(bySlug['rawat-filter-ac'].reductionKgPerMonth, 8.4); // 5% × 192 kWh × 0,87
+    assert.equal(bySlug['gunakan-transportasi-umum'].reductionKgPerMonth, 5.3); // 200 km × (0,0572 − 0,03092)
+    assert.equal(bySlug['perpanjang-umur-perangkat'].reductionKgPerMonth, 2.1); // 300/36 − 300/48
+  });
+
+  test('setiap tantangan menjelaskan asumsinya', () => {
+    for (const c of challenges) assert.ok(c.content.id.assumption && c.content.en.assumption && c.reductionKgPerCheckin > 0, c.slug);
+  });
 });

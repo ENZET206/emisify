@@ -2,7 +2,8 @@ const { ok } = require('../utils/http');
 const ai = require('../services/ai/ai.service');
 const v = require('../validators/app.validator');
 
-exports.status = async (req, res) => ok(res, ai.status());
+exports.status = async (req, res) => ok(res, await ai.status());
+exports.recommendations = async (req, res) => ok(res, await ai.recommend(req.user.id, v.aiRecommend.parse(req.body || {}).lang));
 exports.history = async (req, res) => ok(res, { messages: await ai.history(req.user.id, req.query.recommendationId || null) });
 exports.clear = async (req, res) => {
   await ai.clear(req.user.id, req.query.recommendationId || null);

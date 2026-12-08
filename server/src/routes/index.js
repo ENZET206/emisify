@@ -61,5 +61,6 @@ r.get('/ai/status', h(ai.status));
 r.get('/ai/history', h(ai.history));
 r.delete('/ai/history', h(ai.clear));
 r.post('/ai/chat', aiLimiter, h(ai.chat));
+r.post('/ai/recommendations', aiLimiter, h(ai.recommendations));
 
 module.exports = r;

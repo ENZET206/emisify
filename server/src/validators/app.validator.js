@@ -29,4 +29,6 @@ const aiChat = z.object({
   lang: z.enum(['id', 'en']).default('id'),
 });
 
-module.exports = { calculationBody, calculationUpdate, listQuery, impactQuery, recommendationStatus, aiChat };
+const aiRecommend = z.object({ lang: z.enum(['id', 'en']).default('id') });
+
+module.exports = { calculationBody, calculationUpdate, listQuery, impactQuery, recommendationStatus, aiChat, aiRecommend };
