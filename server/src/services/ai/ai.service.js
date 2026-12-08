@@ -1,3 +1,4 @@
+const { insertCalculation } = require('../calculation.service');
 const db = require('../../config/db');
 const env = require('../../config/env');
 const { AppError } = require('../../utils/http');
@@ -12,6 +13,7 @@ const {
 const { dayKeyToDate, addDaysKey, todayKey } = require('../../utils/time');
 
 const LIVE = {
+  ecobot: require('./providers/ecobot'),
   emergent,
   openai,
   gemini,
@@ -67,10 +69,10 @@ async function history(userId, recommendationId) {
   return rows.reverse().map((m) => ({ id: m.id, role: m.role, content: m.content, mode: m.mode, createdAt: m.createdAt }));
 }
 
-const saveMessage = (userId, recommendationId, role, content, mode) => db.one(
+const saveMessage = (userId, recommendationId, role, content, mode, client) => db.one(
   `INSERT INTO "AiMessage" (id, "userId", "recommendationId", role, content, mode)
    VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-  [db.newId(), userId, recommendationId, role, content, mode],
+  [db.newId(), userId, recommendationId, role, content, mode], client,
 );
 
 async function clear(userId, recommendationId) {
@@ -90,14 +92,15 @@ async function chat(userId, { message, recommendationId, lang }, emit) {
   const live = activeProvider();
   let mode = live ? 'live' : 'demo';
   let answer = '';
+  const pending = [];
   const system = buildSystemPrompt({ lang, context: ctx.prompt, recommendation });
 
   emit({ type: 'meta', mode, provider: live ? live.name : 'demo' });
   if (live) {
     try {
-      for await (const text of live.stream({ system, history: past, message })) {
+      for await (const text of live.stream({ system, history: past, message, pending })) {
         answer += text;
-        emit({ type: 'delta', text });
+        if (!pending.length) emit({ type: 'delta', text });
       }
     } catch (err) {
       // Do not silently replace a failed live response with a plausible-looking demo answer.
@@ -119,7 +122,12 @@ async function chat(userId, { message, recommendationId, lang }, emit) {
       emit({ type: 'delta', text });
     }
   }
-  const saved = await saveMessage(userId, recommendation?.id || null, 'assistant', answer || '…', mode);
+  const persistAnswer = (client) => saveMessage(userId, recommendation?.id || null, 'assistant', answer || '...', mode, client);
+  const saved = pending.length ? await db.transaction(async (client) => {
+    for (const result of pending) await insertCalculation(userId, result, client);
+    return persistAnswer(client);
+  }) : await persistAnswer();
+  if (pending.length) emit({ type: 'delta', text: answer });
   emit({ type: 'done', id: saved.id, mode });
 }
 

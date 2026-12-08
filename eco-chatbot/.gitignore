@@ -1,0 +1,26 @@
+# Konfigurasi lokal dan kredensial
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Lingkungan dan cache Python
+/venv/
+/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Indeks dokumen lokal, salinan database, dan model hasil pelatihan
+/chroma_db/
+*.sqlite3
+*.backup
+*.dump
+/models/*.joblib
+
+# Hanya sertakan dataset aplikasi dan dokumen contoh
+/data/*
+!/data/vehicle.csv
+/docs/*
+!/docs/contoh_tips.md

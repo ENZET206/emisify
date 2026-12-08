@@ -31,7 +31,7 @@ const env = {
   },
   resetTokenMinutes: Number(process.env.RESET_TOKEN_MINUTES || 60),
   ai: {
-    provider: (process.env.AI_PROVIDER || 'demo').toLowerCase(),
+    provider: (process.env.AI_PROVIDER || 'ecobot').toLowerCase(),
     apiKey: (process.env.AI_API_KEY || '').trim(),
     model: (process.env.AI_MODEL || '').trim(),
     baseUrl: (process.env.AI_BASE_URL || 'https://api.openai.com/v1').trim(),

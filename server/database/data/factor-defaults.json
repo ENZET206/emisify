@@ -1,0 +1,9 @@
+{
+  "grid": 0.87,
+  "gasolineKgPerL": 2.31,
+  "dieselKgPerL": 2.68,
+  "motorKmPerL": 40,
+  "carKmPerL": 12,
+  "bus": 0.1,
+  "train": 0.035
+}

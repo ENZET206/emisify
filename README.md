@@ -76,7 +76,7 @@ Buka http://localhost:5173. Untuk lokal **http** set `COOKIE_SECURE=false` dan `
 | `COOKIE_SECURE` | `true` di HTTPS/produksi |
 | `APP_TIMEZONE` | Zona waktu penentuan "hari ini"/bulan (default `Asia/Jakarta`) |
 | `CHALLENGE_CHECKIN_COOLDOWN_HOURS` | Jeda minimum antar check-in tantangan (default 20) |
-| `AI_PROVIDER` | `demo` (default), `openai`, atau `emergent` |
+| `AI_PROVIDER` | `ecobot` (default), `demo`, `openai`, `emergent`, `gemini`, atau `openrouter` |
 | `AI_MODEL`, `AI_API_KEY`, `AI_BASE_URL` | Untuk `openai` (API apa pun yang kompatibel OpenAI Chat Completions) |
 | `AI_BRIDGE_URL`, `AI_BRIDGE_TOKEN` | Untuk `emergent` (bridge Python di platform Emergent) |
 | `APP_URL` | URL frontend untuk tautan di email reset |
@@ -195,10 +195,11 @@ Faktor (semua `DEMO`/`ESTIMASI`, perlu diverifikasi): grid JAMALI ±0,87 kg/kWh 
 
 ## 9. Tanya AI
 
-- `AI_PROVIDER=demo` (default, tanpa key): jawaban berbasis aturan kata kunci + data pengguna, **berlabel "Mode Demo"** di UI.
+- `AI_PROVIDER=ecobot` (default) menggunakan kalkulator dan PostgreSQL website. Siapkan Python dan model mengikuti [panduan EcoBot](eco-chatbot/README.md#integrasi-website-emisify).
+- `AI_PROVIDER=demo` (tanpa key): jawaban berbasis aturan kata kunci + data pengguna, **berlabel "Mode Demo"** di UI.
 - `AI_PROVIDER=openai`: isi `AI_API_KEY`, `AI_MODEL` (mis. `gpt-4o-mini`), opsional `AI_BASE_URL`.
 - `AI_PROVIDER=emergent`: hanya di platform Emergent — Express memanggil bridge Python (`/app/backend/server.py`) yang memakai Emergent Universal Key (model `claude-sonnet-5-5`).
-- Jika provider live gagal sebelum ada teks, otomatis jatuh ke Mode Demo dan UI menampilkan catatan. Prompt sistem membatasi topik pada emisi & kebiasaan ramah lingkungan dan melarang klaim angka pasti. Yang dikirim ke provider hanya pertanyaan, ringkasan emisi anonim, dan konten rekomendasi — tanpa nama, email, password, atau token.
+- Jika provider live gagal sebelum ada teks, UI menampilkan kesalahan dan tombol coba lagi. Prompt sistem membatasi topik pada emisi & kebiasaan ramah lingkungan dan melarang klaim angka pasti. Yang dikirim ke provider hanya pertanyaan, ringkasan emisi anonim, dan konten rekomendasi — tanpa nama, email, password, atau token.
 
 ## 10. Keamanan
 

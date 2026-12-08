@@ -54,7 +54,7 @@ function serialize(c) {
 }
 
 async function preview(body) {
-  const r = calculate(body.activity, body.subType, body.inputs, await loadFactors());
+  const r = await prepare(body);
   const { factor, ...rest } = r;
   return { ...rest, factor: { key: factor.key, value: factor.value, unit: `${factor.outputUnit}/${factor.inputUnit}`, status: factor.status } };
 }
@@ -86,15 +86,22 @@ const DATA_COLUMNS = [
 const JSON_COLUMNS = new Set(['itemName', 'inputs', 'breakdown']);
 const dataValues = (d) => DATA_COLUMNS.map((c) => (JSON_COLUMNS.has(c) ? db.json(d[c]) : d[c]));
 
-async function create(userId, body) {
-  const r = calculate(body.activity, body.subType, body.inputs, await loadFactors());
+async function insertCalculation(userId, r, client) {
   const cols = DATA_COLUMNS.map((c) => `"${c}"`).join(', ');
   const marks = DATA_COLUMNS.map((_, i) => `$${i + 3}`).join(', ');
   const c = await db.one(
     `INSERT INTO "Calculation" (id, "userId", ${cols}, "updatedAt") VALUES ($1, $2, ${marks}, NOW()) RETURNING *`,
-    [db.newId(), userId, ...dataValues(toData(r))],
+    [db.newId(), userId, ...dataValues(toData(r))], client,
   );
   return serialize(c);
+}
+
+async function prepare(body) {
+  return calculate(body.activity, body.subType, body.inputs, await loadFactors());
+}
+
+async function create(userId, body) {
+  return insertCalculation(userId, await prepare(body));
 }
 
 async function findOwned(userId, id) {
@@ -159,4 +166,4 @@ async function remove(userId, id) {
   return { id };
 }
 
-module.exports = { preview, create, list, get, update, remove, serialize, rangeWhere, loadFactors };
+module.exports = { prepare, insertCalculation, preview, create, list, get, update, remove, serialize, rangeWhere, loadFactors };

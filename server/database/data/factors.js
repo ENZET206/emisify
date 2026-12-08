@@ -1,7 +1,8 @@
 // All factors are DEMO/ESTIMATE values for education. Verify before any official use.
-const GRID = 0.87;
-const GASOLINE_KG_PER_L = 2.31;
-const DIESEL_KG_PER_L = 2.68;
+const defaults = require('./factor-defaults.json');
+const GRID = defaults.grid;
+const GASOLINE_KG_PER_L = defaults.gasolineKgPerL;
+const DIESEL_KG_PER_L = defaults.dieselKgPerL;
 
 const r4 = (n) => Math.round(n * 10000) / 10000;
 
@@ -25,7 +26,7 @@ const factors = [
     notes: 'Konsumsi daya per perangkat adalah asumsi rata-rata dan dapat diubah pengguna.',
   },
   {
-    key: 'transport.motor.gasoline', activityType: 'TRANSPORT', value: r4(GASOLINE_KG_PER_L / 40), inputUnit: 'km', status: 'DEMO',
+    key: 'transport.motor.gasoline', activityType: 'TRANSPORT', value: r4(GASOLINE_KG_PER_L / defaults.motorKmPerL), inputUnit: 'km', status: 'DEMO',
     name: { id: 'Motor bensin', en: 'Gasoline motorcycle' },
     source: 'Turunan: 2,31 kg CO2/L bensin (nilai umum IPCC 2006) ÷ asumsi 40 km/L',
     notes: 'Pertalite dan Pertamax memakai faktor bensin yang sama pada versi ini.',
@@ -36,7 +37,7 @@ const factors = [
     source: 'Turunan: asumsi 0,03 kWh/km × 0,87 kg CO2e/kWh', notes: 'Belum termasuk emisi produksi baterai.',
   },
   {
-    key: 'transport.car.gasoline', activityType: 'TRANSPORT', value: r4(GASOLINE_KG_PER_L / 12), inputUnit: 'km', status: 'DEMO',
+    key: 'transport.car.gasoline', activityType: 'TRANSPORT', value: r4(GASOLINE_KG_PER_L / defaults.carKmPerL), inputUnit: 'km', status: 'DEMO',
     name: { id: 'Mobil bensin', en: 'Gasoline car' },
     source: 'Turunan: 2,31 kg CO2/L bensin ÷ asumsi 12 km/L', notes: 'Dihitung per kendaraan, bukan per penumpang.',
   },
@@ -51,17 +52,17 @@ const factors = [
     source: 'Turunan: asumsi 0,15 kWh/km × 0,87 kg CO2e/kWh', notes: 'Belum termasuk emisi produksi baterai.',
   },
   {
-    key: 'transport.bus', activityType: 'TRANSPORT', value: 0.1, inputUnit: 'km', year: 2023, status: 'DEMO',
+    key: 'transport.bus', activityType: 'TRANSPORT', value: defaults.bus, inputUnit: 'km', year: 2023, status: 'DEMO',
     name: { id: 'Bus (per penumpang)', en: 'Bus (per passenger)' },
     source: 'Pendekatan nilai rata-rata bus lokal UK DESNZ 2023 (~0,1 kg CO2e/penumpang-km)', notes: 'Belum disesuaikan dengan okupansi bus di Indonesia.',
   },
   {
-    key: 'transport.train', activityType: 'TRANSPORT', value: 0.035, inputUnit: 'km', year: 2023, status: 'DEMO',
+    key: 'transport.train', activityType: 'TRANSPORT', value: defaults.train, inputUnit: 'km', year: 2023, status: 'DEMO',
     name: { id: 'Kereta / KRL (per penumpang)', en: 'Train / commuter rail (per passenger)' },
     source: 'Pendekatan nilai kereta nasional UK DESNZ 2023 (~0,035 kg CO2e/penumpang-km)', notes: 'Belum disesuaikan dengan bauran listrik KRL.',
   },
   {
-    key: 'transport.ojek', activityType: 'TRANSPORT', value: r4(GASOLINE_KG_PER_L / 40), inputUnit: 'km', status: 'DEMO',
+    key: 'transport.ojek', activityType: 'TRANSPORT', value: r4(GASOLINE_KG_PER_L / defaults.motorKmPerL), inputUnit: 'km', status: 'DEMO',
     name: { id: 'Ojek online (motor bensin)', en: 'Ride-hailing motorcycle' },
     source: 'Sama dengan motor bensin: 2,31 kg CO2/L ÷ 40 km/L', notes: 'Tidak menghitung perjalanan kosong pengemudi.',
   },
