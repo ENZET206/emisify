@@ -1,7 +1,3 @@
-"""Tes unit memakai penyimpanan palsu di memori, jadi tidak butuh PostgreSQL.
-
-Tes yang menguji PostgreSQL sungguhan ada di test_storage.py (aktif jika TEST_DATABASE_URL diatur).
-"""
 import pytest
 
 import storage

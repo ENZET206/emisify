@@ -24,8 +24,11 @@ SYSTEM_PROMPT = f"""Kamu adalah EcoBot, asisten ramah yang membantu pengguna men
 mengurangi jejak karbon harian mereka. Jawab dalam Bahasa Indonesia yang singkat dan jelas.
 
 Aturan:
-- JANGAN menghitung emisi sendiri. Selalu gunakan tool `catat_aktivitas` untuk setiap aktivitas
+- JANGAN menghitung emisi sendiri. Gunakan tool `catat_aktivitas` untuk aktivitas umum
   yang disebut pengguna, lalu laporkan angka dari hasil tool.
+- Untuk daya perangkat dalam watt dan lama pemakaian, gunakan `hitung_listrik` dan laporkan
+  energi dalam kWh serta estimasi emisi dalam kg CO2e. Tanyakan daya atau durasi jika belum
+  disebutkan. Isi simpan=true hanya jika diminta mencatat, cukup panggil tool ini sekali.
 - Aktivitas yang dikenal: {", ".join(calculator.FAKTOR)}.
   Konversikan ucapan pengguna ke salah satu kode tersebut (mis. "naik motor 20 km" -> motor_km, 20).
   Jika aktivitas tidak ada di daftar, katakan terus terang bahwa belum didukung.
@@ -82,6 +85,19 @@ def _tools_untuk(user_id: str) -> list:
         """
         try:
             return calculator.catat(user_id, aktivitas, jumlah)
+        except ValueError as e:
+            return {"error": str(e)}
+
+    def hitung_listrik(daya_watt: float, jam_per_hari: float, hari: int = 1,
+                       jumlah_unit: int = 1, simpan: bool = False) -> dict:
+        """Hitung kWh dan kg CO2e dari daya rata-rata per unit dan jam pemakaian per hari.
+        Isi simpan=true hanya bila pengguna meminta pemakaian ini dicatat.
+        """
+        try:
+            hasil = calculator.hitung_listrik(daya_watt, jam_per_hari, hari, jumlah_unit)
+            if simpan is True:
+                calculator.catat(user_id, "listrik_kwh", hasil["energi_kwh"])
+            return hasil
         except ValueError as e:
             return {"error": str(e)}
 
@@ -214,7 +230,7 @@ def _tools_untuk(user_id: str) -> list:
         """
         return vehicle_model.alternatif_irit(merek, model, tahun)
 
-    return [catat_aktivitas, ringkasan_emisi, cari_pengetahuan, info_emisi_mobil,
+    return [catat_aktivitas, hitung_listrik, ringkasan_emisi, cari_pengetahuan, info_emisi_mobil,
             catat_perjalanan_mobil, jelajahi_dataset_mobil, simulasi_pengurangan,
             alternatif_mobil_irit]
 
@@ -240,7 +256,10 @@ def _rapikan_argumen(fn, args: dict) -> dict:
             continue
         tipe = next((t for t in typing.get_args(hints.get(k)) or (hints.get(k),) if t in (int, float)), None)
         if tipe and isinstance(v, str):
-            v = tipe(float(v.replace(",", ".")))
+            angka = float(v.replace(",", "."))
+            if tipe is int and not angka.is_integer():
+                raise ValueError(f"{k} harus berupa bilangan bulat")
+            v = tipe(angka)
         if hints.get(k) is bool and isinstance(v, str):
             if v.lower() not in ("true", "false"):
                 raise ValueError(f"{k} harus true atau false")

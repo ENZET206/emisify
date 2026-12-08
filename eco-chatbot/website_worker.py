@@ -47,7 +47,10 @@ def perjalanan_motor(jarak_km: float, simpan: bool, bahan_bakar: str = "pertalit
 def answer(turn):
     system = (turn["system"] + "\nUse hitung_aktivitas for all activity emissions. Look up unfamiliar fields with kolom_kalkulator. "
               "Use the returned resultKg and factor. Never calculate these yourself. Ask for missing inputs. "
-              "For a single motorcycle trip ALWAYS call perjalanan_motor. Only distance and fuel are required. For electricity consumption use electricity/kwh with kwh and period (day, week, month). The server defaults activityDate to today. Save only on an explicit request to record. "
+              "For a single motorcycle trip ALWAYS call perjalanan_motor. Only distance and fuel are required. "
+              "For appliance wattage and runtime use electricity/device with watt per unit, hoursPerDay, days and units (one day and one unit for a single use). "
+              "For known kWh use electricity/kwh with kwh and period (day, week, month). For a bill use electricity/bill. "
+              "Report the returned quantity in kWh and resultKg in kg CO2e for electricity. The server defaults activityDate to today. Save only on an explicit request to record. "
               "Dataset vehicle comparisons are informational. Website categories/subtypes: "
               + json.dumps(turn["categories"]) + ". Today: " + turn["today"])
     lookup_names = {"cari_pengetahuan", "info_emisi_mobil", "jelajahi_dataset_mobil", "alternatif_mobil_irit"}

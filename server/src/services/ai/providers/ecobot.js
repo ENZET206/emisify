@@ -25,7 +25,7 @@ async function executeTool(pending, { tool, args }) {
   if (tool === 'save' && !pending.some((r) => r.activitySlug === result.activitySlug && r.subType === result.subType && isDeepStrictEqual(r.inputs, result.inputs))) {
     pending.push(result);
   }
-  return { resultKg: result.resultKg, factor: { key: result.factor.key, value: result.factor.value }, activityDate: result.activityDate };
+  return { quantity: result.quantity, unit: result.unit, resultKg: result.resultKg, factor: { key: result.factor.key, value: result.factor.value }, activityDate: result.activityDate };
 }
 
 async function* stream({ system, history, message, pending }) {

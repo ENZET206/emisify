@@ -118,7 +118,7 @@ function computeTransport(subKey, v, fields, factors) {
 
 function computeElectricity(subKey, v, fields, factors) {
   const factor = factorOrFail(factors, 'electricity.grid');
-  const periodDays = { day: 1, week: 7, month: 30 }[v.period];
+  const periodDays = subKey === 'device' ? v.days : { day: 1, week: 7, month: 30 }[v.period];
   const lines = [];
   let kwh = v.kwh;
   if (subKey === 'bill') {
@@ -129,10 +129,15 @@ function computeElectricity(subKey, v, fields, factors) {
       { key: 'tariff', label: t('Tarif', 'Tariff'), value: tariff, unit: t('Rp/kWh', 'IDR/kWh') },
     );
   }
-  lines.push(
-    { key: 'period', label: t('Periode', 'Period'), value: optLabel(fields, 'period', v.period) },
-    { key: 'kwh', label: t('Energi listrik', 'Electricity'), value: round(kwh, 2), unit: t('kWh', 'kWh') },
-  );
+  if (subKey === 'device') {
+    kwh = v.watt * v.units * v.hoursPerDay * v.days / 1000;
+    for (const field of fields.filter((f) => f.kind === 'number')) {
+      lines.push({ key: field.name, label: field.label, value: v[field.name], unit: field.unit });
+    }
+  } else {
+    lines.push({ key: 'period', label: t('Periode', 'Period'), value: optLabel(fields, 'period', v.period) });
+  }
+  lines.push({ key: 'kwh', label: t('Energi listrik', 'Electricity'), value: round(kwh, subKey === 'device' ? 4 : 2), unit: t('kWh', 'kWh') });
   return { factor, quantity: kwh, unit: 'kWh', resultKg: kwh * factor.value, periodDays, itemName: t('Listrik rumah', 'Home electricity'), lines, extraFactors: [] };
 }
 

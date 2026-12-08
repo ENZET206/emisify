@@ -19,6 +19,16 @@ python train_model.py       # latih model emisi mobil dari data/vehicle.csv -> m
 uvicorn main:app --reload
 ```
 
+Setiap IP mendapat kuota 300 permintaan per menit, termasuk maksimal 12 pesan ke
+`POST /chat`. Atur kuota lewat `ECOBOT_API_PER_MINUTE` dan `ECOBOT_CHAT_PER_MINUTE`
+di `.env`, lalu mulai ulang API. Saat kuota habis, API mengembalikan HTTP 429 dengan
+header `Retry-After` berisi waktu tunggu dalam detik. Pemeriksaan `GET /health` dan
+permintaan `OPTIONS` bebas kuota.
+
+Kuota disimpan di memori masing-masing worker Uvicorn dan direset saat proses dimulai
+ulang. Di belakang reverse proxy, atur `--forwarded-allow-ips` ke alamat proxy tepercaya
+agar Uvicorn meneruskan IP klien yang benar ke aplikasi.
+
 ## Tes
 ```bash
 pytest

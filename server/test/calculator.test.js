@@ -19,6 +19,19 @@ function assertFieldError(fn, field, code) {
 }
 
 describe('listrik', () => {
+  test('dua lampu 10 W, 5 jam per hari selama 30 hari memakai 3 kWh', () => {
+    const inputs = { watt: 10, units: 2, hoursPerDay: 5, days: 30 };
+    const r = calc('electricity', 'device', inputs);
+    assert.equal(r.quantity, 3);
+    assert.equal(r.unit, 'kWh');
+    assert.equal(r.resultKg, 2.61);
+    assert.equal(r.periodDays, 30);
+    assert.equal(r.factor.key, 'electricity.grid');
+    assert.equal(calc('electricity', 'device', { ...inputs, hoursPerDay: 0 }).resultKg, 0);
+    assertFieldError(() => calc('electricity', 'device', { ...inputs, hoursPerDay: 25 }), 'hoursPerDay', 'max');
+    assertFieldError(() => calc('electricity', 'device', { ...inputs, units: 1.5 }), 'units', 'integer');
+  });
+
   test('100 kWh per bulan = 87 kg CO₂e (100 × 0,87)', () => {
     const r = calc('electricity', 'kwh', { kwh: 100, period: 'month' });
     assert.equal(r.resultKg, 87);

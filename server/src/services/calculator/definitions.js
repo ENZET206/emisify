@@ -137,6 +137,17 @@ const ACTIVITY_TYPES = [
           dateField,
         ],
       },
+      device: {
+        label: t('Berdasarkan daya perangkat', 'By appliance wattage'), icon: 'plug',
+        desc: t('Hitung kWh dari daya dan lama pemakaian', 'Estimate kWh from power and usage time'),
+        fields: [
+          { name: 'watt', kind: 'number', label: t('Daya rata-rata per unit', 'Average power per unit'), unit: t('W', 'W'), required: true, min: 0, max: 100000, step: 'any', placeholder: '50' },
+          { name: 'units', kind: 'number', label: t('Jumlah unit', 'Number of units'), required: true, default: 1, min: 1, max: 10000, step: 1, integer: true },
+          { name: 'hoursPerDay', kind: 'number', label: t('Lama pemakaian per hari', 'Usage per day'), unit: t('jam', 'hours'), required: true, min: 0, max: 24, step: 'any', placeholder: '8' },
+          { name: 'days', kind: 'number', label: t('Jumlah hari', 'Number of days'), required: true, default: 1, min: 1, max: 366, step: 1, integer: true },
+          dateField,
+        ],
+      },
     },
   },
   {

@@ -1,5 +1,6 @@
 """Kalkulator emisi. Dipisah dari LLM agar angka akurat & bisa diuji."""
 import json
+from math import isfinite
 from pathlib import Path
 
 import storage
@@ -28,6 +29,25 @@ def hitung_emisi(aktivitas: str, jumlah: float) -> float:
     if jumlah < 0:
         raise ValueError("Jumlah tidak boleh negatif")
     return round(FAKTOR[aktivitas]["faktor"] * jumlah, 3)
+
+
+def hitung_listrik(daya_watt: float, jam_per_hari: float, hari: int = 1, jumlah_unit: int = 1) -> dict:
+    """Estimasi energi dan emisi selama periode pemakaian perangkat sejenis."""
+    if not isfinite(daya_watt) or daya_watt < 0:
+        raise ValueError("Daya harus berupa angka hingga minimal 0 watt")
+    if not 0 <= jam_per_hari <= 24:
+        raise ValueError("Lama pemakaian harus antara 0 dan 24 jam per hari")
+    for nama, nilai in (("Jumlah hari", hari), ("Jumlah unit", jumlah_unit)):
+        if not isfinite(nilai) or nilai < 1 or nilai != int(nilai):
+            raise ValueError(f"{nama} harus berupa bilangan bulat positif")
+    kwh = daya_watt / 1000 * jam_per_hari * hari * jumlah_unit
+    if not isfinite(kwh):
+        raise ValueError("Pemakaian listrik terlalu besar")
+    return {
+        "energi_kwh": kwh,
+        "faktor_kg_co2e_per_kwh": FAKTOR["listrik_kwh"]["faktor"],
+        "emisi_kg_co2e": hitung_emisi("listrik_kwh", kwh),
+    }
 
 
 def catat(user_id: str, aktivitas: str, jumlah: float) -> dict:

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 import chatbot
 import storage
+from rate_limit import RateLimiter
 
 
 @asynccontextmanager
@@ -20,11 +21,36 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="EcoBot API", lifespan=lifespan)
+limiter = RateLimiter(
+    api_limit=int(os.getenv("ECOBOT_API_PER_MINUTE", "300")),
+    chat_limit=int(os.getenv("ECOBOT_CHAT_PER_MINUTE", "12")),
+)
+
+
+@app.middleware("http")
+async def batasi_permintaan(request: Request, call_next):
+    path = request.scope["path"]
+    root = request.scope.get("root_path", "").rstrip("/")
+    if root and path.startswith(root + "/"):
+        path = path[len(root):]
+    if request.method != "OPTIONS" and (request.method, path) != ("GET", "/health"):
+        wait = limiter.retry_after(
+            request.client.host if request.client else "unknown",
+            chat=request.method == "POST" and path == "/chat",
+        )
+        if wait:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Terlalu banyak permintaan. Coba lagi setelah waktu tunggu."},
+                headers={"Retry-After": str(wait)},
+            )
+    return await call_next(request)
 
 # Domain website yang boleh memanggil API ini, pisahkan dengan koma di .env.
 # Contoh: ALLOWED_ORIGINS=https://websiteanda.com,https://www.websiteanda.com
 _origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
-app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_methods=["GET", "POST", "DELETE"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_methods=["GET", "POST", "DELETE"],
+                   allow_headers=["*"], expose_headers=["Retry-After"])
 
 
 @app.exception_handler(Exception)

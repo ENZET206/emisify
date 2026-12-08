@@ -77,6 +77,16 @@ def test_hapus_riwayat_catatan_emisi_tetap(ollama_palsu):
     assert storage.daftar_aktivitas("u_hapus")[0]["emisi_kg_co2e"] == 1.156
 
 
+def test_tool_listrik_mencatat_hanya_jika_diminta():
+    tool = next(f for f in chatbot._tools_untuk("u_listrik") if f.__name__ == "hitung_listrik")
+    assert tool(100, 2)["energi_kwh"] == 0.2
+    assert storage.daftar_aktivitas("u_listrik") == []
+    tool(100, 2, simpan=True)
+    rec, = storage.daftar_aktivitas("u_listrik")
+    assert rec["aktivitas"] == "listrik_kwh" and rec["jumlah"] == 0.2
+    assert rec["emisi_kg_co2e"] == 0.174
+
+
 # ---------- PostgreSQL sungguhan ----------
 perlu_pg = pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL belum diatur")
 

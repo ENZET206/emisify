@@ -6,6 +6,22 @@ def test_hitung():
     assert c.hitung_emisi("motor_km", 20) == 1.156
 
 
+def test_hitung_listrik():
+    hasil = c.hitung_listrik(10, 5, hari=30, jumlah_unit=2)
+    assert hasil["energi_kwh"] == 3
+    assert hasil["emisi_kg_co2e"] == 2.61
+    assert c.hitung_listrik(50, 1.5)["energi_kwh"] == pytest.approx(0.075)
+    assert c.hitung_listrik(50, 0)["emisi_kg_co2e"] == 0
+
+
+@pytest.mark.parametrize("args", [
+    (-1, 5), (10, -1), (10, 25), (10, 5, 0), (10, 5, 1, 1.5), (float("nan"), 5),
+])
+def test_input_listrik_tidak_valid(args):
+    with pytest.raises(ValueError):
+        c.hitung_listrik(*args)
+
+
 def test_tidak_dikenal():
     with pytest.raises(ValueError):
         c.hitung_emisi("pesawat", 1)

@@ -6,7 +6,7 @@ import { FactorBadge } from '../common/Page';
 import { formatNumber, formatKg } from '../../utils/format';
 
 export function lineValue(line, pick, lang) {
-  const v = typeof line.value === 'number' ? formatNumber(line.value, lang, 2) : pick(line.value);
+  const v = typeof line.value === 'number' ? formatNumber(line.value, lang, line.key === 'kwh' ? 4 : 2) : pick(line.value);
   return line.unit ? `${v} ${pick(line.unit)}` : v;
 }
 
