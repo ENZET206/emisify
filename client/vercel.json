@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "http://emisify.43.159.36.105.nip.io/api/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
